@@ -130,6 +130,24 @@ def is_project_path(base, tok):
     return first.startswith(".") and first != ".." and not os.path.lexists(os.path.join(base, first))
 
 
+CROSS_SKILL_RE = re.compile(r"\bskills?'s?\b")
+
+
+def is_cross_skill_pointer(lines, tok):
+    """True when every occurrence of `tok` sits in prose that attributes the
+    path to another skill ("the <name> skill's `path/to.md`"). Such pointers
+    resolve against the other skill's directory, not this one."""
+    hits = 0
+    attributed = 0
+    for line in lines:
+        if tok not in line:
+            continue
+        hits += 1
+        if CROSS_SKILL_RE.search(line):
+            attributed += 1
+    return hits > 0 and hits == attributed
+
+
 def check_references(root, findings):
     checked, dangling, project, outside = 0, 0, [], []
     for fname in ("SKILL.md", "README.md"):
@@ -148,6 +166,16 @@ def check_references(root, findings):
                 continue
             checked += 1
             if os.path.exists(resolved):
+                continue
+            if is_cross_skill_pointer(read_text(path).splitlines(), tok):
+                # Prose pointing into a DIFFERENT skill (e.g. "the
+                # long-video-to-short skill's `references/x.md`") — the file
+                # lives in another skill's directory, not this one.
+                findings.append((
+                    "SKIP",
+                    "cross-skill pointer does not resolve inside this skill "
+                    "(informational, not checked): {} -> {}".format(fname, tok),
+                ))
                 continue
             dangling += 1
             findings.append((
@@ -244,7 +272,17 @@ def self_test():
         check_references(root, findings)
         with open(os.path.join(root, "SKILL.md"), "w") as fh:
             fh.write("See `references/ok.md` and `../outside/x.md`.\n")
+        cross_findings = []
+        with open(os.path.join(root, "SKILL.md"), "w") as fh:
+            fh.write(
+                "Copy it from the `long-video-to-short` skill's `references/on-camera.md`.\n"
+                "Also `references/missing.md` in this skill.\n"
+            )
+        cross_findings = []
+        check_references(root, cross_findings)
         mixed_findings = []
+        with open(os.path.join(root, "SKILL.md"), "w") as fh:
+            fh.write("See `references/ok.md` and `../outside/x.md`.\n")
         check_references(root, mixed_findings)
         with open(os.path.join(root, "SKILL.md"), "w") as fh:
             fh.write("See `../outside/x.md`.\n")
@@ -267,6 +305,15 @@ def self_test():
          any(lvl == "SKIP" and "outside the skill directory" in msg
              and "../outside/x.md" in msg and "dot-folders" not in msg
              for lvl, msg in mixed_findings)),
+        ("cross-skill-pointer-skipped",
+         any(lvl == "SKIP" and "cross-skill pointer" in msg
+             and "references/on-camera.md" in msg for lvl, msg in cross_findings)),
+        ("cross-skill-line-not-dangling-fail",
+         not any(lvl == "FAIL" and "references/on-camera.md" in msg
+                 for lvl, msg in cross_findings)),
+        ("same-file-plain-dangling-still-fails",
+         any(lvl == "FAIL" and "references/missing.md" in msg
+             for lvl, msg in cross_findings)),
         ("only-outside-path-no-internal-pass",
          not any(lvl == "PASS" for lvl, _ in outside_findings)
          and any(lvl == "SKIP" and "../outside/x.md" in msg
