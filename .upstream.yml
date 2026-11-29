@@ -17,6 +17,13 @@ skills:
   - name: weather-skill
     repo: shrwnsan/weather-skill
     path: .
+    # Skill-essential subset only: runtime (Bun src/ + Python weather/),
+    # packaging manifests, README + the provider-selection doc SKILL.md/README
+    # link. Upstream dev-only trees (.github, docs/ PRDs, test/, tests/,
+    # fixtures/, dev scripts, AGENTS/CONTRIBUTING/CHANGELOG) stay out.
+    exclude: [".github", ".gitignore", "AGENTS.md", "CHANGELOG.md",
+              "CONTRIBUTING.md", "scripts", "fixtures", "test", "tests",
+              "prd-*.md", "eval-*.md", "tasks-*.md"]
   # dataviz has no git upstream - it ships bundled inside the Claude Code CLI
   # binary (Anthropic proprietary; see skills/dataviz/PROVENANCE.md). To
   # refresh: invoke /dataviz once on the new CLI, diff the extraction under
