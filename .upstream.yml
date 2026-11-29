@@ -11,6 +11,12 @@
 #   git log -- recipes/<name>/
 
 skills:
+  # weather-skill is first-party: the upstream IS ours (shrwnsan/weather-skill).
+  # Native group installs (NanoClaw /app/skills/weather) mirror this repo; the
+  # weekly sync keeps the vendored copy honest. Fixes land upstream, then sync.
+  - name: weather-skill
+    repo: shrwnsan/weather-skill
+    path: .
   # dataviz has no git upstream - it ships bundled inside the Claude Code CLI
   # binary (Anthropic proprietary; see skills/dataviz/PROVENANCE.md). To
   # refresh: invoke /dataviz once on the new CLI, diff the extraction under
