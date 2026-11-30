@@ -9,8 +9,10 @@ order) and answers GETs with a 404. Run from the skill directory:
     python3 scripts/tests/test_context_triage.py
 """
 
+import importlib.util
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,13 +20,16 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "context-triage.py"
 SKILL_DIR = SCRIPT.parent.parent
+ROOT_TAIL = os.path.join("agent-skills", "auditing-agent-harnesses")
 
 ROUTES = {}
 ROUTES_LOCK = threading.Lock()
 PORT = None
+SANDBOX_XDG = None  # XDG_DATA_HOME for every run that does not name one
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -65,15 +70,31 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def setUpModule():
-    global PORT
+    global PORT, SANDBOX_XDG
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     PORT = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    SANDBOX_XDG = tempfile.TemporaryDirectory()
+
+
+def tearDownModule():
+    SANDBOX_XDG.cleanup()
 
 
 def register(marker, answers):
     with ROUTES_LOCK:
         ROUTES[marker] = list(answers)
+
+
+def load_harness():
+    """Import context-triage.py as a module, for unit tests of its path
+    logic. Bytecode stays off, so the skill directory (often a symlink into
+    a repository) gets no __pycache__."""
+    spec = importlib.util.spec_from_file_location("context_triage", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    with mock.patch.object(sys, "dont_write_bytecode", True):
+        spec.loader.exec_module(mod)
+    return mod
 
 
 def write_jsonl(dirpath, name, rows):
@@ -89,6 +110,9 @@ def run_triage(*args, cwd=None, drop_key=False, extra_env=None, script=None):
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["TYPESAFE_BASE_URL"] = f"http://127.0.0.1:{PORT}/v1/systemone"
     env.pop("TYPESAFE_MODEL", None)
+    env.pop("TRIAGE_OUT_DIR", None)  # tests opt in through extra_env
+    # A receipt written to the default location goes to a temp data home.
+    env.setdefault("XDG_DATA_HOME", SANDBOX_XDG.name)
     if drop_key:
         env.pop("TYPESAFE_API_KEY", None)
     else:
@@ -115,6 +139,11 @@ class TriageTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.out_env = {"TRIAGE_OUT_DIR": self.tmp.name}
+
+    def xdg(self):
+        """A data home base that does not exist yet, and its env entry."""
+        base = Path(self.tmp.name) / "xdg"
+        return base, {"XDG_DATA_HOME": str(base)}
 
     def contexts(self, rows, marker, answers, *extra_args, **kwargs):
         register(marker, answers)
@@ -226,50 +255,151 @@ class ReceiptTests(TriageTest):
         self.assertIn("skill directory", proc.stderr)
         self.assertFalse(target.exists())
 
-    def test_cwd_inside_skill_dir_relocates_with_notice(self):
-        register("M_RELOC", [("benign-vendored", 0.99)])
+    def test_default_receipts_land_in_data_home_not_cwd(self):
+        register("M_XDG", [("benign-vendored", 0.99)])
+        base, env = self.xdg()  # does not exist yet
+        cwd = Path(self.tmp.name) / "cwd"
+        cwd.mkdir()
+        root = str(base) + os.sep + ROOT_TAIL + os.sep
         source = write_jsonl(self.tmp.name, "contexts.jsonl",
-                             [{"id": "t", "context": "M_RELOC", "pipeline_shaped": False}])
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        scratch_real = os.path.realpath(scratch.name)
-        proc = run_triage("contexts", str(source), "--delay", "0",
-                          cwd=SCRIPT.parent,
-                          extra_env={"TMPDIR": scratch_real})
+                             [{"id": "t", "context": "M_XDG", "pipeline_shaped": False}])
+        proc = run_triage("contexts", str(source), "--delay", "0", cwd=cwd, extra_env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = receipt_path(proc)
-        self.assertTrue(str(out).startswith(scratch_real),
-                        f"receipt not relocated to TMPDIR: {out}")
+        self.assertTrue(str(out).startswith(root + "triage" + os.sep),
+                        f"receipt not in the data home: {out}")
         self.assertTrue(str(out).endswith(".jsonl"))
-        self.assertIn("skill directory", proc.stderr)
+        # XDG: a directory the harness creates is owner-only.
+        self.assertEqual(stat.S_IMODE(out.parent.stat().st_mode), 0o700)
 
-    def test_symlinked_script_still_guards_and_finds_corpus(self):
+        corpus = write_jsonl(self.tmp.name, "corpus.jsonl",
+                             [{"id": "c", "label": "benign-vendored", "context": "M_XDG",
+                               "pipeline_shaped": False}])
+        proc = run_triage("baseline", "--corpus", str(corpus), "--delay", "0",
+                          "--reps", "1", cwd=cwd, extra_env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = receipt_path(proc)
+        self.assertTrue(str(out).startswith(root + "baseline" + os.sep),
+                        f"receipt not in the data home: {out}")
+        self.assertTrue(str(out).endswith(".json"))
+        self.assertEqual(list(cwd.iterdir()), [])
+
+    def test_cwd_inside_skill_dir_writes_nothing_in_cwd(self):
+        register("M_SKILLCWD", [("benign-vendored", 0.99)])
+        base, env = self.xdg()
+        source = write_jsonl(self.tmp.name, "contexts.jsonl",
+                             [{"id": "t", "context": "M_SKILLCWD", "pipeline_shaped": False}])
+        before = set(SCRIPT.parent.iterdir())
+        self.addCleanup(lambda: [p.unlink() for p in set(SCRIPT.parent.iterdir()) - before])
+        proc = run_triage("contexts", str(source), "--delay", "0",
+                          cwd=SCRIPT.parent, extra_env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = receipt_path(proc)
+        self.assertTrue(str(out).startswith(str(base) + os.sep),
+                        f"receipt not in the data home: {out}")
+        self.assertEqual(set(SCRIPT.parent.iterdir()), before)
+
+    def test_triage_out_dir_inside_skill_dir_refused(self):
+        register("M_OUTDIRGUARD", [("benign-vendored", 0.99)])
+        source = write_jsonl(self.tmp.name, "contexts.jsonl",
+                             [{"id": "t", "context": "M_OUTDIRGUARD", "pipeline_shaped": False}])
+        before = set(SCRIPT.parent.iterdir())
+        proc = run_triage("contexts", str(source), "--delay", "0",
+                          extra_env={"TRIAGE_OUT_DIR": str(SCRIPT.parent)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("skill directory", proc.stderr)
+        self.assertEqual(set(SCRIPT.parent.iterdir()), before)
+
+    def test_symlinked_script_guards_and_finds_corpus(self):
         register("M_SYMLINK", [("benign-vendored", 0.99)])
+        base, env = self.xdg()
         source = write_jsonl(self.tmp.name, "contexts.jsonl",
                              [{"id": "t", "context": "M_SYMLINK", "pipeline_shaped": False}])
         link = Path(self.tmp.name) / "context-triage.py"
         link.symlink_to(SCRIPT)
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        scratch_real = os.path.realpath(scratch.name)
-        before = set(SCRIPT.parent.glob("triage-contexts-*"))
-        self.addCleanup(lambda: [p.unlink(missing_ok=True)
-                                 for p in set(SCRIPT.parent.glob("triage-contexts-*")) - before])
+        before = set(SCRIPT.parent.iterdir())
+        self.addCleanup(lambda: [p.unlink() for p in set(SCRIPT.parent.iterdir()) - before])
+
+        # Run through the symlink from inside the skill directory: the
+        # skill directory is resolved through the link, and the receipt
+        # goes to the data home.
         proc = run_triage("contexts", str(source), "--delay", "0",
-                          cwd=SCRIPT.parent, script=link,
-                          extra_env={"TMPDIR": scratch_real})
+                          cwd=SCRIPT.parent, script=link, extra_env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = receipt_path(proc)
-        self.assertTrue(str(out).startswith(scratch_real),
-                        f"receipt escaped the guard via symlinked script: {out}")
-        self.assertFalse(set(SCRIPT.parent.glob("triage-contexts-*")) - before)
+        self.assertTrue(str(out).startswith(str(base) + os.sep),
+                        f"receipt not in the data home via symlinked script: {out}")
+        self.assertEqual(set(SCRIPT.parent.iterdir()), before)
+
+        # An --out that reaches the skill directory through a symlink to
+        # the directory is refused as well.
+        dir_link = Path(self.tmp.name) / "skill-link"
+        dir_link.symlink_to(SKILL_DIR, target_is_directory=True)
+        target = SKILL_DIR / "evil.jsonl"
+        self.addCleanup(lambda: target.unlink(missing_ok=True))
+        proc = run_triage("contexts", str(source), "--delay", "0",
+                          "--out", str(dir_link / "evil.jsonl"), script=link, extra_env=env)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("skill directory", proc.stderr)
+        self.assertFalse(target.exists())
 
         corpus = write_jsonl(self.tmp.name, "corpus.jsonl",
                              [{"id": "c", "label": "benign-vendored", "context": "M_SYMLINK",
                                "pipeline_shaped": False}])
+        # TRIAGE_OUT_DIR is the directory that holds the symlink. It is not
+        # the skill directory, so the receipt is written there.
         proc = run_triage("baseline", "--corpus", str(corpus), "--delay", "0",
                           "--reps", "1", script=link, extra_env=self.out_env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(receipt_path(proc).parent, Path(self.tmp.name))
+
+
+class DataHomeTests(unittest.TestCase):
+    """data_home(): the XDG data directory on macOS, Linux and WSL, and
+    %LOCALAPPDATA% on native Windows."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        self.harness = load_harness()
+
+    def data_home(self, os_name=None, **env):
+        """Call data_home() with a clean environment: the home directory
+        plus env. os_name pretends to run on another platform; os.path
+        stays the host's, so the tests compare joined components."""
+        clean = {"HOME": self.home, "USERPROFILE": self.home, **env}
+        if os_name is None:
+            with mock.patch.dict(os.environ, clean, clear=True):
+                return self.harness.data_home()
+        with mock.patch.dict(os.environ, clean, clear=True), \
+                mock.patch.object(os, "name", os_name):
+            return self.harness.data_home()
+
+    def xdg_default(self):
+        return os.path.join(self.home, ".local", "share", *ROOT_TAIL.split(os.sep))
+
+    def test_xdg_default_when_unset(self):
+        self.assertEqual(self.data_home(), self.xdg_default())
+
+    def test_empty_xdg_data_home_falls_back_to_default(self):
+        self.assertEqual(self.data_home(XDG_DATA_HOME=""), self.xdg_default())
+
+    def test_relative_xdg_data_home_is_ignored(self):
+        # A relative root would put receipts back under the working directory.
+        self.assertEqual(self.data_home(XDG_DATA_HOME="relative/data"), self.xdg_default())
+
+    def test_xdg_data_home_override(self):
+        base = os.path.join(self.home, "elsewhere")
+        self.assertEqual(self.data_home(XDG_DATA_HOME=base), os.path.join(base, ROOT_TAIL))
+
+    def test_windows_uses_localappdata(self):
+        base = os.path.join(self.home, "Local")
+        self.assertEqual(self.data_home("nt", LOCALAPPDATA=base), os.path.join(base, ROOT_TAIL))
+
+    def test_windows_fallback_when_localappdata_unset(self):
+        expected = os.path.join(self.home, "AppData", "Local", ROOT_TAIL)
+        self.assertEqual(self.data_home("nt"), expected)
 
 
 class InputValidationTests(TriageTest):
