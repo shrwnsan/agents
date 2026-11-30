@@ -3,7 +3,7 @@ name: live-system-forensics
 license: Apache-2.0
 description: Perform live forensic analysis on Unix systems to detect malware and suspicious activity. Analyzes running processes, network connections, startup persistence (systemd, LaunchAgents, cron), recent files, and IDE extensions. Use when user asks to check for malware, investigate suspicious activity, audit system security, or analyze unknown applications like AI IDEs.
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # Live System Forensics
@@ -250,7 +250,7 @@ diff <(jq -r 'select(.class=="unknown") | .item' <(newest) | sort) \
 ```
 No `jq`? `grep '"class": *"unknown"' <file> | sed 's/.*"item": *"\([^"]*\)".*/\1/' | sort` per file, then `comm -23 newest previous` (lines unique to the newest log, i.e. new unknowns). The patterns are spacing-tolerant, since the schema above writes `"class": "unknown"` with a space.
 
-Diff only this host's findings logs. App audit receipts no longer share this directory: since the 1.2.0 path split they live under `~/.local/share/agent-skills/auditing-agent-harnesses/evidence/<app>/` (see that skill's Phase 4). Directories migrated from the old `~/.cache` location may still hold legacy receipts, which carry no `class` key, so a diff that picks one up prints nothing, which reads as no drift. The glob spells out the full `<hostname>-YYYYMMDD-HHMM.jsonl` name, so it also skips the logs of a host named, say, `<hostname>-2`.
+Diff only this host's findings logs. App audit receipts no longer share this directory: since the 1.2.0 path split they live under `~/.local/share/agent-skills/auditing-agent-harnesses/apps/<app>/evidence/` (see that skill's Phase 4). Directories migrated from the old `~/.cache` location may still hold legacy receipts, which carry no `class` key, so a diff that picks one up prints nothing, which reads as no drift. The glob spells out the full `<hostname>-YYYYMMDD-HHMM.jsonl` name, so it also skips the logs of a host named, say, `<hostname>-2`.
 
 This is the one sanctioned write during recon — everything else stays read-only.
 
