@@ -223,7 +223,8 @@ def open_out(path: str | None, kind: str, force: bool) -> str:
     if _inside_skill_dir(path):
         sys.exit(f"refusing to write inside the skill directory: {path}")
     if in_data_home:
-        # XDG: create a missing directory as 0700 and leave an existing one alone.
+        # XDG: a missing destination directory (baseline/ or triage/) is created
+        # as 0700. Directories above it get the default mode; existing ones keep theirs.
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     if os.path.exists(path) and not force:
         sys.exit(f"output exists: {path} (--force to overwrite)")

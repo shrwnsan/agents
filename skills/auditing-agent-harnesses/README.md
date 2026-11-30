@@ -33,14 +33,17 @@ require a dual-run reproducer following the mechanical contract in
 The skill writes everything under one root and nowhere else:
 `~/.local/share/agent-skills/auditing-agent-harnesses/`, or
 `$XDG_DATA_HOME/agent-skills/auditing-agent-harnesses/` when
-`XDG_DATA_HOME` is set. On native Windows the root is
-`%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses`. WSL uses the POSIX
-path inside the distro. The layout is app-first, so `ls apps/` lists the
-audited apps. There is no index file and no hand-maintained app list.
+`XDG_DATA_HOME` is set to an absolute path (a relative value is invalid
+under the XDG specification, and the scripts ignore it). On native Windows
+the root is `%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses`. WSL
+uses the POSIX path inside the distro. `<app>` is the lowercase short
+name of the app, the value of `app` in the ledger line. The layout is
+app-first, so `ls apps/` lists the audited apps. There is no index file
+and no hand-maintained app list.
 
 | Path under the root | Purpose | Semantics |
 |---|---|---|
-| `README.md` | The layout, and which files are append-only or current state | Edited in place |
+| `README.md` | Optional note on the layout, written by the user. The skill does not write it. | Edited in place |
 | `baseline/triage-baseline-<ts>.json` | Unpinned calibration runs of `context-triage.py baseline` | Append-only |
 | `triage/triage-contexts-<ts>.jsonl` | `context-triage.py contexts` runs without `--out` | Staging area |
 | `apps/<app>/guide.md` | App-general facts and the regression recipe | Edited in place; never accumulates round history |
@@ -57,22 +60,27 @@ another repository or a guide number.
 any machine: identity, a verdict timeline by version, the regression
 recipe with its needle expectations, standing attributions, a capability
 inventory, update channels, vendor-side residuals, and references. It is
-edited in place and never accumulates round history. Content that belongs
-to one install goes elsewhere. Fixes to re-apply go to that machine's own
-configuration documentation, what a round observed goes to that round's
-receipt, and what to re-check goes to `threads.jsonl`. Receipts, notes
-and threads stay this install's record. They are identity-free and
-portable, but they describe this machine.
+edited in place and never accumulates round history. Its coverage table has
+one row per round and is generated from the ledger, never written by hand.
+Content that belongs to one install goes elsewhere. Fixes to re-apply go
+to that machine's own configuration documentation, what a round observed
+goes to that round's receipt, and what to re-check goes to `threads.jsonl`.
+Receipts, notes and threads stay this install's record. They are
+identity-free and portable, but they describe this machine.
 
 A documentation repository is optional. It holds a pointer page, not the
 record. Versioning the root is the user's choice; the skill never runs
 git.
 
 `context-triage.py` writes a default receipt to `baseline/` or `triage/`
-and creates that directory on first use. To write a triage receipt
-straight to its canonical name, pass `--out` with
+and creates that directory on first use with mode 0700. It creates no
+other directory, so `apps/<app>/evidence/` has to exist before `--out`
+names a file in it. To write a triage receipt straight to its canonical
+name, pass `--out` with
 `<root>/apps/<app>/evidence/<app>-v<version>-triage-<date>.jsonl`. A
-receipt left in `triage/` can be moved there afterwards.
+receipt left in `triage/` can be moved and renamed to that path
+afterwards. `<date>` in file names is `YYYYMMDD`, as in `20261129`. The
+ledger's `round_date` is `YYYY-MM-DD`.
 
 ## Skill files
 
@@ -82,7 +90,7 @@ receipt left in `triage/` can be moved there afterwards.
 | `scripts/context-triage.py` | Context-triage harness (probe + baseline + contexts modes) |
 | `scripts/ledger-check.py` | Enum-locks the per-round coverage ledger (Phase 4 artifact) |
 | `scripts/generate-coverage-table.py` | Renders a ledger as the guide's coverage table (build artifact) |
-| `scripts/tests/` | Offline tests for the harness and ledger tooling (no API key) |
+| `scripts/tests/` | Offline tests for the harness and ledger tooling, run against a loopback mock with a placeholder key (no real key, no network). From the skill directory: `python3 -B -m unittest discover -s scripts/tests` |
 | `assets/corpus.jsonl` | 25 labeled byte-window excerpts (sanitized mirror) |
 | `references/corpus-README.md` | Corpus contents, rules, results, sanitization, threat model |
 | `references/dual-run-prompt-template.md` | Mechanical contract for the unscaffolded dual-run reproducer |

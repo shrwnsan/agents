@@ -47,7 +47,8 @@ confidence. The full rationale is in
   receipt. To refresh it when the corpus or the model changes, run
   `context-triage.py baseline --reps N` and copy the new receipt from
   `<root>/baseline/` over this file, since the harness refuses `--out`
-  inside the skill directory. Earlier receipts remain in git history.
+  inside the skill directory. Refreshing it is a source change to the
+  skill, not an audit-round write. Earlier receipts remain in git history.
   The pinned receipt dates from the 1.2.x harness: its per-row `gate`
   column applies the pre-1.3.0 rule, so `zcode-feedback-attachment`
   (pipeline-shaped, read as `feature-wired` at 0.99) shows
