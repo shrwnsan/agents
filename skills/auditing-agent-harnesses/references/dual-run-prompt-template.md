@@ -15,7 +15,7 @@ matches at every byte.
 - `<SWEEP_FILES>`: `<PRIMARY_FILE>` plus every sidecar script, space-separated,
   as paths relative to `<APP_RESOURCES>`
 - `<NEEDLES>`: the signature needle list, space-separated, taken from the
-  app's `guide-NNN` regression recipe
+  app's regression recipe in `apps/<app>/guide.md` under the data home
 
 ---
 
