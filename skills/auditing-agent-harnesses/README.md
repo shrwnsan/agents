@@ -46,7 +46,7 @@ and no hand-maintained app list.
 | `README.md` | Optional note on the layout, written by the user. The skill does not write it. | Edited in place |
 | `baseline/triage-baseline-<ts>.json` | Unpinned calibration runs of `context-triage.py baseline` | Append-only |
 | `triage/triage-contexts-<ts>.jsonl` | `context-triage.py contexts` runs without `--out` | Staging area |
-| `apps/<app>/guide.md` | App-general facts and the regression recipe | Edited in place; never accumulates round history |
+| `apps/<app>/guide.md` | App-general facts and the regression recipe | Edited in place; never accumulates per-round narrative |
 | `apps/<app>/ledger.jsonl` | One validated line per round | Append-only |
 | `apps/<app>/threads.jsonl` | Open threads, one JSON object per thread | Edited in place |
 | `apps/<app>/notes/<date>-v<version>.md` | Per-round narrative, optional | Append-only |
@@ -60,8 +60,9 @@ another repository or a guide number.
 any machine: identity, a verdict timeline by version, the regression
 recipe with its needle expectations, standing attributions, a capability
 inventory, update channels, vendor-side residuals, and references. It is
-edited in place and never accumulates round history. Its coverage table has
-one row per round and is generated from the ledger, never written by hand.
+edited in place and never accumulates per-round narrative. Its verdict
+timeline is keyed by version. Its coverage table has one row per round and
+is generated from the ledger, never written by hand.
 Content that belongs to one install goes elsewhere. Fixes to re-apply go
 to that machine's own configuration documentation, what a round observed
 goes to that round's receipt, and what to re-check goes to `threads.jsonl`.
@@ -73,10 +74,11 @@ record. Versioning the root is the user's choice; the skill never runs
 git.
 
 `context-triage.py` writes a default receipt to `baseline/` or `triage/`
-and creates that directory on first use with mode 0700. It creates no
-other directory, so `apps/<app>/evidence/` has to exist before `--out`
-names a file in it. To write a triage receipt straight to its canonical
-name, pass `--out` with
+and creates that directory on first use with mode 0700. Missing parents,
+including the root itself, get the default mode. It creates nothing under
+`apps/`, so `apps/<app>/evidence/` has to exist before `--out` names a
+file in it, and a missing directory is refused before anything is scored.
+To write a triage receipt straight to its canonical name, pass `--out` with
 `<root>/apps/<app>/evidence/<app>-v<version>-triage-<date>.jsonl`. A
 receipt left in `triage/` can be moved and renamed to that path
 afterwards. `<date>` in file names is `YYYYMMDD`, as in `20261129`. The
@@ -200,7 +202,7 @@ and `references/baseline-results.json`.
 
 ## Versions
 
-- 1.6.0: one data home for everything a round writes, in an app-first layout (`apps/<app>/guide.md`, `ledger.jsonl`, `threads.jsonl`, `notes/`, `evidence/`) that honors `XDG_DATA_HOME` and `%LOCALAPPDATA%`. `guide.md` is app-general and never accumulates round history. `context-triage.py` writes default receipts to `<root>/baseline/` and `<root>/triage/` instead of the working directory.
+- 1.6.0: one data home for everything a round writes, in an app-first layout (`apps/<app>/guide.md`, `ledger.jsonl`, `threads.jsonl`, `notes/`, `evidence/`) that honors `XDG_DATA_HOME` and `%LOCALAPPDATA%`. `guide.md` is app-general and never accumulates per-round narrative. `context-triage.py` writes default receipts to `<root>/baseline/` and `<root>/triage/` instead of the working directory.
 - 1.5.0: persistence moves out of `~/.cache` to XDG data home — evidence under `~/.local/share/agent-skills/auditing-agent-harnesses/evidence/<app>/`, plus a harness-neutral open-threads state file (current-state semantics; ledger and receipts stay append-only). Phase 1 now re-enumerates state/data directories on every version jump, and regression receipts require a context sample for every changed needle count.
 - 1.4.0 (#145): coverage ledger, `ledger-check.py` round-close check, coverage-table generator.
 - 1.3.1 (#143): `pipeline_shaped` on every synthetic pipeline row; offline regression tests.

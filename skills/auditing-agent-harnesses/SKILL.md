@@ -43,7 +43,7 @@ Rules for `<root>`:
 
 - The skill writes nowhere else. Script defaults resolve under `<root>`; `--out` and `TRIAGE_OUT_DIR` are explicit overrides.
 - References inside these files are relative to `<root>` (for example `apps/zcode/evidence/zcode-v4.0.0-20261129.jsonl`), never paths into another repository and never guide numbers.
-- History is append-only: ledger, receipts, notes. Current state is edited in place: `guide.md`, `threads.jsonl`. The guide never accumulates round history.
+- History is append-only: ledger, receipts, notes. Current state is edited in place: `guide.md`, `threads.jsonl`. The guide never accumulates per-round narrative; its coverage table is generated from the ledger.
 - `guide.md` is app-general only, true of the app's binaries and the vendor on any machine. Fixes to re-apply go to the machine's own config documentation. What a round observed goes to that round's receipt. What to re-check goes to `threads.jsonl`.
 - Receipts, notes and threads are this install's record: identity-free and portable, but describing this machine.
 - `ls apps/` is the index. There is no index file and no hand-maintained app list.
