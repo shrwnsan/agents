@@ -19,14 +19,72 @@ baselines, adoption timeline):
 
 ## What a round produces
 
-A round closes with: a verdict and a coverage statement (every concern
-class, evidence per class) plus falsifiers; a JSONL forensics receipt in a
-durable location; one validated coverage-ledger line per app; and an update
-to the app's guide. Public verdicts additionally require a dual-run
-reproducer following the mechanical contract in
+A round closes with a verdict and a coverage statement (every concern
+class, evidence per class) plus falsifiers. Under the app's directory in
+the data home it writes a JSONL forensics receipt in `evidence/`, one
+validated coverage-ledger line in `ledger.jsonl`, an updated
+`threads.jsonl`, and the app's `guide.md` at its current state. A
+per-round narrative in `notes/` is optional. Public verdicts additionally
+require a dual-run reproducer following the mechanical contract in
 `references/dual-run-prompt-template.md`.
 
-## Layout
+## Data home (since 1.6.0)
+
+The skill writes everything under one root and nowhere else:
+`~/.local/share/agent-skills/auditing-agent-harnesses/`, or
+`$XDG_DATA_HOME/agent-skills/auditing-agent-harnesses/` when
+`XDG_DATA_HOME` is set to an absolute path (a relative value is invalid
+under the XDG specification, and the scripts ignore it). On native Windows
+the root is `%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses`. WSL
+uses the POSIX path inside the distro. `<app>` is the lowercase short
+name of the app, the value of `app` in the ledger line. The layout is
+app-first, so `ls apps/` lists the audited apps. There is no index file
+and no hand-maintained app list.
+
+| Path under the root | Purpose | Semantics |
+|---|---|---|
+| `README.md` | Optional note on the layout, written by the user. The skill does not write it. | Edited in place |
+| `baseline/triage-baseline-<ts>.json` | Unpinned calibration runs of `context-triage.py baseline` | Append-only |
+| `triage/triage-contexts-<ts>.jsonl` | `context-triage.py contexts` runs without `--out` | Staging area |
+| `apps/<app>/guide.md` | App-general facts and the regression recipe | Edited in place; never accumulates per-round narrative |
+| `apps/<app>/ledger.jsonl` | One validated line per round | Append-only |
+| `apps/<app>/threads.jsonl` | Open threads, one JSON object per thread | Edited in place |
+| `apps/<app>/notes/<date>-v<version>.md` | Per-round narrative, optional | Append-only |
+| `apps/<app>/evidence/` | Receipts: `<app>-v<version>-<date>.jsonl` and `<app>-v<version>-triage-<date>.jsonl` | Append-only |
+
+References inside these files are relative to the root, for example
+`apps/zcode/evidence/zcode-v4.0.0-20261129.jsonl`. They never name
+another repository or a guide number.
+
+`guide.md` holds only what is true of the app's binaries and the vendor on
+any machine: identity, a verdict timeline by version, the regression
+recipe with its needle expectations, standing attributions, a capability
+inventory, update channels, vendor-side residuals, and references. It is
+edited in place and never accumulates per-round narrative. Its verdict
+timeline is keyed by version. Its coverage table has one row per round and
+is generated from the ledger, never written by hand.
+Content that belongs to one install goes elsewhere. Fixes to re-apply go
+to that machine's own configuration documentation, what a round observed
+goes to that round's receipt, and what to re-check goes to `threads.jsonl`.
+Receipts, notes and threads stay this install's record. They are
+identity-free and portable, but they describe this machine.
+
+A documentation repository is optional. It holds a pointer page, not the
+record. Versioning the root is the user's choice; the skill never runs
+git.
+
+`context-triage.py` writes a default receipt to `baseline/` or `triage/`
+and creates that directory on first use with mode 0700. Missing parents,
+including the root itself, get the default mode. It creates nothing under
+`apps/`, so `apps/<app>/evidence/` has to exist before `--out` names a
+file in it, and a missing directory is refused before anything is scored.
+To write a triage receipt straight to its canonical name, pass `--out` with
+`<root>/apps/<app>/evidence/<app>-v<version>-triage-<date>.jsonl`. A
+receipt left in `triage/` can be moved and renamed to that path
+afterwards. `<date>` in file names is `YYYYMMDD`, as in `20261129`. The
+ledger's `round_date` is `YYYY-MM-DD`.
+
+## Skill files
 
 | Path | Purpose |
 |---|---|
@@ -34,22 +92,22 @@ reproducer following the mechanical contract in
 | `scripts/context-triage.py` | Context-triage harness (probe + baseline + contexts modes) |
 | `scripts/ledger-check.py` | Enum-locks the per-round coverage ledger (Phase 4 artifact) |
 | `scripts/generate-coverage-table.py` | Renders a ledger as the guide's coverage table (build artifact) |
-| `scripts/tests/` | Offline tests for the harness and ledger tooling (no API key) |
+| `scripts/tests/` | Offline tests for the harness and ledger tooling, run against a loopback mock with a placeholder key (no real key, no network). From the skill directory: `python3 -B -m unittest discover -s scripts/tests` |
 | `assets/corpus.jsonl` | 25 labeled byte-window excerpts (sanitized mirror) |
 | `references/corpus-README.md` | Corpus contents, rules, results, sanitization, threat model |
 | `references/dual-run-prompt-template.md` | Mechanical contract for the unscaffolded dual-run reproducer |
-| `references/baseline-results.json` | Latest baseline receipt (refreshed by re-running the harness) |
+| `references/baseline-results.json` | Latest pinned baseline receipt (a copy of one run's receipt from the data home) |
 
 ## Coverage ledger (since 1.4.0)
 
 Each audit round appends one validated JSONL line to the app's ledger file
-(`docs/guides/ledger/<app>.jsonl` in the docs repo): validation level
+(`<root>/apps/<app>/ledger.jsonl` in the data home): validation level
 (dual-run / solo / multi-agent / carryover with source round), per-class
 coverage with staleness dates (`evidence`, `carryover:<round_date>`, `n/a`),
 and per-window Jev outcomes with the gate rule that decided them.
-`scripts/ledger-check.py` enum-locks this schema at round close; a round
-whose ledger line fails the check is not closed. Coverage tables in the
-app guide are generated from the ledger by
+`scripts/ledger-check.py <root>/apps/<app>/ledger.jsonl` enum-locks this
+schema at round close; a round whose ledger line fails the check is not
+closed. Coverage tables in the app guide are generated from the ledger by
 `scripts/generate-coverage-table.py` and are build artifacts: regenerate,
 never hand-edit. The ledger is the only hand-written record; a class
 without a ledger line is a class not audited.
@@ -127,8 +185,24 @@ and `references/baseline-results.json`.
   privacy-policy check false-negatived on English keywords against a
   Chinese-language policy; search in the vendor's language.
 
+## Migrating from 1.5.0 or earlier
+
+1. Move each app's receipts into `apps/<app>/evidence/` and its threads
+   file to `apps/<app>/threads.jsonl`. Version 1.5.0 kept them in the
+   root-level `evidence/` and `state/` directories.
+2. Copy each app's ledger out of the documentation repository into
+   `apps/<app>/ledger.jsonl`, then validate it with
+   `scripts/ledger-check.py`.
+3. Rewrite references inside these files so that they are relative to the
+   root.
+4. Rebuild `apps/<app>/guide.md` from the old guide, keeping only
+   app-general content. The old guide becomes a pointer page and keeps its
+   file name, so links to it still resolve.
+5. Regenerate the coverage table from the moved ledger.
+
 ## Versions
 
+- 1.6.0: one data home for everything a round writes, in an app-first layout (`apps/<app>/guide.md`, `ledger.jsonl`, `threads.jsonl`, `notes/`, `evidence/`) that honors `XDG_DATA_HOME` and `%LOCALAPPDATA%`. `guide.md` is app-general and never accumulates per-round narrative. `context-triage.py` writes default receipts to `<root>/baseline/` and `<root>/triage/` instead of the working directory.
 - 1.5.0: persistence moves out of `~/.cache` to XDG data home — evidence under `~/.local/share/agent-skills/auditing-agent-harnesses/evidence/<app>/`, plus a harness-neutral open-threads state file (current-state semantics; ledger and receipts stay append-only). Phase 1 now re-enumerates state/data directories on every version jump, and regression receipts require a context sample for every changed needle count.
 - 1.4.0 (#145): coverage ledger, `ledger-check.py` round-close check, coverage-table generator.
 - 1.3.1 (#143): `pipeline_shaped` on every synthetic pipeline row; offline regression tests.

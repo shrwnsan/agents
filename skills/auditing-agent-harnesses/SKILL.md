@@ -2,7 +2,7 @@
 name: auditing-agent-harnesses
 license: Apache-2.0
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
 compatibility: "Optional context-triage accelerator needs Python 3.10+, network access to api.typesafe.ai, and TYPESAFE_API_KEY set. TYPESAFE_MODEL overrides the scored model alias (default jev-latest)."
 description: Use when a new agent harness or AI-coding desktop app is installed on macOS, an already-audited harness ships a version update, an OS privacy/network permission prompt appears for an already-audited app, a public claim about such an app needs verification, or a periodic harness privacy sweep is due. Applies to Electron/asar, Tauri, and thin-shell-plus-sidecar apps (ZCode, Conductor, Antigravity, Windsurf-class IDEs).
 ---
@@ -37,14 +37,29 @@ Produce privacy/capability verdicts on agent-harness desktop apps that are **def
 
 **Phase 3 — Runtime corroboration.** Logs (sizes/mtimes for coverage), live sockets (`lsof +c0 -i -P -n`), data dirs, outbox/queue tables empty-or-not. OS privacy prompts (Local Network, screen recording) can fire from compiled framework layers such as Chromium/Electron instead of app code: attribute by elimination across app JS, sidecars, and helper binaries before alarming. Zero genuine discovery needles in script layers with a live prompt usually means framework behavior. Worked example: the ZCode Local Network prompt of 2026-10-27 is still unattributed, because only the asar has been swept for discovery needles.
 
-**Phase 4 — Verdict + persistence.** Verdict + coverage statement (`9/9 classes cleared`) + confidence + falsifiers ("what would make this wrong"). Persist: per-app guide in your docs repo (`guide-NNN` pattern: facts + regression recipe), a harness-neutral open-threads state file (`~/.local/share/agent-skills/auditing-agent-harnesses/state/<app>-open-threads.jsonl`; current-state semantics: update threads in place, one JSON object per thread with `schema_version`, `thread_id`, `status` of open|attributed|wontfix, and `next_action` — round history lives in the ledger and receipts, which stay append-only), and the JSONL receipt to a durable non-cache directory (`~/.local/share/agent-skills/auditing-agent-harnesses/evidence/<app>/<app>-v<version>-<date>.jsonl`; evidence is data, not cache — cache directories get swept, and this evidence is not re-derivable; a /tmp receipt must note its own volatility). Dual-run cross-validation (unscaffolded pair, one flash-tier, mechanical contract in `references/dual-run-prompt-template.md`) when the verdict goes public. Close the round with a coverage-ledger line in the app's ledger file (docs-repo convention: `docs/guides/ledger/<app>.jsonl`), validated by `scripts/ledger-check.py` before the round is done: `{round_date, version, app, validation: dual-run|solo|multi-agent|carryover:<round_date>, coverage: {C1..C9: evidence|carryover:<round_date>|n/a}, jev?: {model, threshold, windows: [{conf, auto, rule}]}}`. `evidence` means this round produced the class's evidence; older evidence carries its round date; `n/a` is explicit, never an omission. Coverage tables in the guide are generated from the ledger (`scripts/generate-coverage-table.py`) and are never hand-edited.
+**Phase 4 — Verdict + persistence.** Verdict + coverage statement (`9/9 classes cleared`) + confidence + falsifiers ("what would make this wrong"). Persist under one root, `<root>`: `~/.local/share/agent-skills/auditing-agent-harnesses/` (`$XDG_DATA_HOME/agent-skills/auditing-agent-harnesses` when `XDG_DATA_HOME` is set, `%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses` on native Windows, the POSIX path inside the distro on WSL). Per app, under `apps/<app>/` (`<app>` is the lowercase short name of the app, the same value as `app` in the ledger line, for example `zcode`): the JSONL receipt `evidence/<app>-v<version>-<date>.jsonl` (evidence is data, not cache: cache directories get swept, and this evidence is not re-derivable, so a receipt under `/tmp` or a temporary home directory must note its own volatility); the context-triage receipt `evidence/<app>-v<version>-triage-<date>.jsonl` when the accelerator ran (pass that path as `--out`, after creating `evidence/`; without it the harness stages the receipt in `<root>/triage/`); the app's guide `guide.md` (app-general facts plus the regression recipe); a harness-neutral threads file `threads.jsonl` (current-state semantics: update threads in place, one JSON object per thread with `schema_version` (currently `1`), `thread_id`, `status` of open|attributed|wontfix, and `next_action`); and an optional per-round narrative `notes/<date>-v<version>.md`.
+
+Rules for `<root>`:
+
+- The skill writes nowhere else. Script defaults resolve under `<root>`; `--out` and `TRIAGE_OUT_DIR` are explicit overrides.
+- References inside these files are relative to `<root>` (for example `apps/zcode/evidence/zcode-v4.0.0-20261129.jsonl`), never paths into another repository and never guide numbers.
+- History is append-only: ledger, receipts, notes. Current state is edited in place: `guide.md`, `threads.jsonl`. The guide never accumulates per-round narrative; its coverage table is generated from the ledger.
+- `guide.md` is app-general only, true of the app's binaries and the vendor on any machine. Fixes to re-apply go to the machine's own config documentation. What a round observed goes to that round's receipt. What to re-check goes to `threads.jsonl`.
+- Receipts, notes and threads are this install's record: identity-free and portable, but describing this machine.
+- `ls apps/` is the index. There is no index file and no hand-maintained app list.
+- A documentation repository is optional and holds a pointer page, not the record.
+- Versioning `<root>` is the user's choice. The skill never runs git.
+
+Dual-run cross-validation (unscaffolded pair, one flash-tier, mechanical contract in `references/dual-run-prompt-template.md`) when the verdict goes public.
+
+Close the round with a coverage-ledger line in `apps/<app>/ledger.jsonl`, validated by `scripts/ledger-check.py <root>/apps/<app>/ledger.jsonl` before the round is done: `{round_date, version, app, validation: dual-run|solo|multi-agent|carryover:<round_date>, coverage: {C1..C9: evidence|carryover:<round_date>|n/a}, jev?: {model, threshold, windows: [{conf, auto, rule}]}}`. `evidence` means this round produced the class's evidence; older evidence carries its round date; `n/a` is explicit, never an omission. Coverage tables in the guide are generated from the ledger (`scripts/generate-coverage-table.py`) and are never hand-edited.
 
 ## Version-Jump Regression
 
-For already-audited apps: re-grep the signature needles from the app's guide (e.g. ZCode: `upload-credential` + `rsa-oaep-sha256` + `RepoSnapshot`); sweep renamed variants; re-check C4 and C6 — update channels and file modes are where regressions and new exposures surface. For every needle whose occurrence count changes between rounds, record a sampled byte-window context in the receipt next to the count: counts drift with code motion, roles drift rarely, and the context is what tells them apart. Re-locate the app's state directories (Phase 1) before the C6 re-check.
+For already-audited apps: re-grep the signature needles from the app's guide (`<root>/apps/<app>/guide.md`; e.g. ZCode: `upload-credential` + `rsa-oaep-sha256` + `RepoSnapshot`); sweep renamed variants; re-check C4 and C6, because update channels and file modes are where regressions and new exposures surface. For every needle whose occurrence count changes between rounds, record a sampled byte-window context in the receipt next to the count: counts drift with code motion, roles drift rarely, and the context is what tells them apart. Re-locate the app's state directories (Phase 1) before the C6 re-check.
 
 ## Boundaries
 
 - System-layer sweeps (processes/persistence/network of the whole machine) → `live-system-forensics`.
-- Per-app facts and history → the app's `guide-NNN`, never this skill.
+- Per-app facts → the app's `apps/<app>/guide.md` under `<root>`, never this skill. Round history → the app's ledger, receipts and notes.
 - Sweep technique (byte-window extraction, identifier traps, `grep -c` pitfalls) → in-weights; do not document here.

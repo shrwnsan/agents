@@ -36,15 +36,19 @@ confidence. The full rationale is in
   enforces the gate in code. Scoring requires `TYPESAFE_API_KEY` in the
   environment and exits with `SKIP_REASON` when the key is absent; the
   `probe` mode needs no key. Set `TYPESAFE_BASE_URL` to point at a
-  gateway or compatible endpoint. Receipts default to the current working
-  directory with a timestamped name (`.jsonl` in contexts mode); a
-  default path that would land inside the skill directory relocates to
-  TMPDIR with a stderr note, and an `--out` inside the skill directory
-  is refused.
+  gateway or compatible endpoint. Receipts carry a timestamped name
+  (`.jsonl` in contexts mode) and, without `--out`, go to the skill's
+  data home (see Output in the harness docstring): `baseline` writes
+  `<root>/baseline/` and `contexts` writes `<root>/triage/`.
+  `TRIAGE_OUT_DIR` moves a default receipt to another directory. The
+  harness refuses a path inside the skill directory, whether it comes
+  from `--out` or from `TRIAGE_OUT_DIR`.
 - `baseline-results.json` (this directory) is the latest baseline
-  receipt. It is refreshed by re-running `context-triage.py baseline
-  --out references/baseline-results.json --force` whenever the corpus or
-  the model changes; earlier receipts remain in git history.
+  receipt. To refresh it when the corpus or the model changes, run
+  `context-triage.py baseline --reps N` and copy the new receipt from
+  `<root>/baseline/` over this file, since the harness refuses `--out`
+  inside the skill directory. Refreshing it is a source change to the
+  skill, not an audit-round write. Earlier receipts remain in git history.
   The pinned receipt dates from the 1.2.x harness: its per-row `gate`
   column applies the pre-1.3.0 rule, so `zcode-feedback-attachment`
   (pipeline-shaped, read as `feature-wired` at 0.99) shows
