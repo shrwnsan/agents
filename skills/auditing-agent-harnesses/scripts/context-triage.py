@@ -39,9 +39,10 @@ auditing-agent-harnesses when XDG_DATA_HOME is unset) or
 %LOCALAPPDATA%\agent-skills\auditing-agent-harnesses on native Windows.
 baseline writes <root>/baseline/ and contexts writes <root>/triage/.
 TRIAGE_OUT_DIR moves a default receipt to another directory, and --out
-names the file. The harness never overwrites without --force and never
-writes inside the skill directory, so a pinned receipt in references/ is
-refreshed by copying a file over it. contexts receipts are JSONL.
+names the file; neither creates a directory. The harness never
+overwrites without --force and never writes inside the skill directory,
+so a pinned receipt in references/ is refreshed by copying a file over
+it. contexts receipts are JSONL.
 
 Usage:
   context-triage.py probe
@@ -189,12 +190,19 @@ def data_home() -> str:
     WSL; %LOCALAPPDATA% on native Windows."""
     home = os.path.expanduser("~")
     if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+        var = "LOCALAPPDATA"
+        base = os.environ.get(var) or os.path.join(home, "AppData", "Local")
     else:
-        xdg = os.environ.get("XDG_DATA_HOME")
+        var = "XDG_DATA_HOME"
+        xdg = os.environ.get(var)
         # The XDG base-directory spec calls a relative XDG_DATA_HOME invalid.
         base = (xdg if xdg and os.path.isabs(xdg)
                 else os.path.join(home, ".local", "share"))
+    if not os.path.isabs(base):
+        # expanduser("~") returns "~" unchanged when HOME is unset and the uid
+        # has no passwd entry (a container run as an arbitrary user). A relative
+        # root would put receipts under the working directory.
+        sys.exit(f"cannot locate the data home; set {var} to an absolute path")
     return os.path.join(base, "agent-skills", "auditing-agent-harnesses")
 
 
@@ -207,7 +215,7 @@ def open_out(path: str | None, kind: str, force: bool) -> str:
     goes to TRIAGE_OUT_DIR, or else to <root>/baseline or <root>/triage,
     which are created on first use. Receipts never land inside the skill
     directory: an explicit path there, from --out or TRIAGE_OUT_DIR, is
-    refused."""
+    refused, as is an explicit directory that does not exist."""
     ext = ".jsonl" if kind == "triage-contexts" else ".json"
     in_data_home = path is None
     if path is None:
@@ -222,10 +230,13 @@ def open_out(path: str | None, kind: str, force: bool) -> str:
         path = os.path.abspath(path)
     if _inside_skill_dir(path):
         sys.exit(f"refusing to write inside the skill directory: {path}")
+    directory = os.path.dirname(path)
     if in_data_home:
         # XDG: a missing destination directory (baseline/ or triage/) is created
         # as 0700. Directories above it get the default mode; existing ones keep theirs.
-        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+    elif not os.path.isdir(directory):
+        sys.exit(f"no such output directory: {directory}")
     if os.path.exists(path) and not force:
         sys.exit(f"output exists: {path} (--force to overwrite)")
     return path
@@ -279,6 +290,10 @@ def run_baseline(corpus_path: str, delay: float, reps: int, out: str | None, for
     warn_unflagged(corpus, lambda s: s["label"] == "pipeline-indicator"
                  and "pipeline_shaped" not in s)
 
+    # Resolve the receipt path before scoring: a refusal after the run would
+    # throw away every API call it made.
+    out_path = open_out(out, "triage-baseline", force)
+
     rows = []
     for s in corpus:
         try:
@@ -298,7 +313,6 @@ def run_baseline(corpus_path: str, delay: float, reps: int, out: str | None, for
                          "error": str(e)})
         time.sleep(delay)
 
-    out_path = open_out(out, "triage-baseline", force)
     with open(out_path, "w", newline="\n") as f:  # LF on every platform
         json.dump(
             {

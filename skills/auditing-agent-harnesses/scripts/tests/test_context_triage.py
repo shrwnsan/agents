@@ -28,6 +28,7 @@ ROOT_TAIL = os.path.join("agent-skills", "auditing-agent-harnesses")
 
 ROUTES = {}
 ROUTES_LOCK = threading.Lock()
+HITS = []  # the state of every POST, in arrival order; guarded by ROUTES_LOCK
 PORT = None
 SANDBOX_XDG = None  # XDG_DATA_HOME for every run that does not name one
 
@@ -49,6 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         state = body.get("state", "")
         answer = None
         with ROUTES_LOCK:
+            HITS.append(state)
             for marker, seq in ROUTES.items():
                 if marker in state:
                     answer = seq.pop(0) if len(seq) > 1 else seq[0]
@@ -86,6 +88,12 @@ def register(marker, answers):
         ROUTES[marker] = list(answers)
 
 
+def api_calls(marker):
+    """How many POSTs so far carried marker in their state."""
+    with ROUTES_LOCK:
+        return sum(marker in state for state in HITS)
+
+
 def load_harness():
     """Import context-triage.py as a module, for unit tests of its path
     logic. Bytecode stays off, so the skill directory (often a symlink into
@@ -111,8 +119,9 @@ def run_triage(*args, cwd=None, drop_key=False, extra_env=None, script=None):
     env["TYPESAFE_BASE_URL"] = f"http://127.0.0.1:{PORT}/v1/systemone"
     env.pop("TYPESAFE_MODEL", None)
     env.pop("TRIAGE_OUT_DIR", None)  # tests opt in through extra_env
-    # A receipt written to the default location goes to a temp data home.
-    env.setdefault("XDG_DATA_HOME", SANDBOX_XDG.name)
+    # A receipt written to the default location goes to a temp data home,
+    # whatever XDG_DATA_HOME the caller exported.
+    env["XDG_DATA_HOME"] = SANDBOX_XDG.name
     if drop_key:
         env.pop("TYPESAFE_API_KEY", None)
     else:
@@ -284,6 +293,19 @@ class ReceiptTests(TriageTest):
         self.assertTrue(str(out).endswith(".json"))
         self.assertEqual(list(cwd.iterdir()), [])
 
+    def test_default_receipt_ignores_the_callers_xdg_data_home(self):
+        # Running the suite must not write into the runner's real data home.
+        register("M_SANDBOX", [("benign-vendored", 0.99)])
+        inherited = Path(self.tmp.name) / "inherited"
+        source = write_jsonl(self.tmp.name, "contexts.jsonl",
+                             [{"id": "t", "context": "M_SANDBOX", "pipeline_shaped": False}])
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(inherited)}):
+            proc = run_triage("contexts", str(source), "--delay", "0")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(str(receipt_path(proc)).startswith(SANDBOX_XDG.name + os.sep),
+                        f"receipt not in the sandbox: {receipt_path(proc)}")
+        self.assertFalse(inherited.exists())
+
     def test_cwd_inside_skill_dir_writes_nothing_in_cwd(self):
         register("M_SKILLCWD", [("benign-vendored", 0.99)])
         base, env = self.xdg()
@@ -354,6 +376,77 @@ class ReceiptTests(TriageTest):
         self.assertEqual(receipt_path(proc).parent, Path(self.tmp.name))
 
 
+class RefusalTests(TriageTest):
+    """A receipt path the harness refuses is refused before the first API
+    call, so a refusal never throws away a finished run."""
+
+    def run_mode(self, mode, marker, *args, **kwargs):
+        register(marker, [("benign-vendored", 0.99)])
+        row = {"id": "a", "context": marker, "pipeline_shaped": False}
+        if mode == "baseline":
+            corpus = write_jsonl(self.tmp.name, "corpus.jsonl",
+                                 [{**row, "label": "benign-vendored"}])
+            return run_triage("baseline", "--corpus", str(corpus), "--delay", "0",
+                              "--reps", "1", *args, **kwargs)
+        source = write_jsonl(self.tmp.name, "contexts.jsonl", [row])
+        return run_triage("contexts", str(source), "--delay", "0", *args, **kwargs)
+
+    def assert_refused(self, proc, marker, message):
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn(message, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertEqual(api_calls(marker), 0, "the run scored before it refused")
+
+    def test_skill_dir_refused(self):
+        target = SKILL_DIR / "evil.out"
+        self.addCleanup(lambda: target.unlink(missing_ok=True))
+        before = set(SKILL_DIR.iterdir())
+        for mode in ("baseline", "contexts"):
+            for how, args, env in (
+                    ("out", ("--out", str(target)), {}),
+                    ("out-dir", (), {"TRIAGE_OUT_DIR": str(SKILL_DIR)})):
+                with self.subTest(mode=mode, how=how):
+                    marker = f"M_REFUSE_SKILL_{mode}_{how}"
+                    proc = self.run_mode(mode, marker, *args, extra_env=env)
+                    self.assert_refused(proc, marker, "skill directory")
+        self.assertEqual(set(SKILL_DIR.iterdir()), before)
+
+    def test_existing_receipt_refused_without_force(self):
+        for mode in ("baseline", "contexts"):
+            with self.subTest(mode=mode):
+                marker = f"M_REFUSE_EXISTS_{mode}"
+                target = Path(self.tmp.name) / f"{mode}.out"
+                target.write_text("keep")
+                proc = self.run_mode(mode, marker, "--out", str(target))
+                self.assert_refused(proc, marker, "output exists")
+                self.assertEqual(target.read_text(), "keep")
+
+    def test_missing_output_directory_refused(self):
+        missing = Path(self.tmp.name) / "absent"
+        for mode in ("baseline", "contexts"):
+            for how, args, env in (
+                    ("out", ("--out", str(missing / "r.out")), {}),
+                    ("out-dir", (), {"TRIAGE_OUT_DIR": str(missing)})):
+                with self.subTest(mode=mode, how=how):
+                    marker = f"M_REFUSE_ABSENT_{mode}_{how}"
+                    proc = self.run_mode(mode, marker, *args, extra_env=env)
+                    self.assert_refused(proc, marker, "no such output directory")
+        self.assertFalse(missing.exists())
+
+    def test_unresolvable_data_home_refused(self):
+        # No absolute home and no absolute XDG_DATA_HOME: the default root
+        # would be relative and put the receipt under the working directory.
+        cwd = Path(self.tmp.name) / "cwd"
+        cwd.mkdir()
+        env = {"HOME": "relative", "USERPROFILE": "relative", "XDG_DATA_HOME": ""}
+        for mode in ("baseline", "contexts"):
+            with self.subTest(mode=mode):
+                marker = f"M_REFUSE_HOME_{mode}"
+                proc = self.run_mode(mode, marker, cwd=cwd, extra_env=env)
+                self.assert_refused(proc, marker, "XDG_DATA_HOME")
+                self.assertEqual(list(cwd.iterdir()), [])
+
+
 class DataHomeTests(unittest.TestCase):
     """data_home(): the XDG data directory on macOS, Linux and WSL, and
     %LOCALAPPDATA% on native Windows."""
@@ -400,6 +493,25 @@ class DataHomeTests(unittest.TestCase):
     def test_windows_fallback_when_localappdata_unset(self):
         expected = os.path.join(self.home, "AppData", "Local", ROOT_TAIL)
         self.assertEqual(self.data_home("nt"), expected)
+
+    def test_relative_home_is_refused(self):
+        # A relative root would put receipts under the working directory.
+        with self.assertRaises(SystemExit) as refused:
+            self.data_home(HOME="relative", USERPROFILE="relative")
+        self.assertIn("XDG_DATA_HOME", str(refused.exception))
+
+    def test_unresolvable_home_is_refused(self):
+        # expanduser("~") returns "~" unchanged when HOME is unset and the uid
+        # has no passwd entry, as in a container run as an arbitrary user.
+        with mock.patch.object(os.path, "expanduser", lambda path: path), \
+                self.assertRaises(SystemExit) as refused:
+            self.data_home()
+        self.assertIn("XDG_DATA_HOME", str(refused.exception))
+
+    def test_windows_without_absolute_home_names_localappdata(self):
+        with self.assertRaises(SystemExit) as refused:
+            self.data_home("nt", HOME="relative", USERPROFILE="relative")
+        self.assertIn("LOCALAPPDATA", str(refused.exception))
 
 
 class InputValidationTests(TriageTest):
