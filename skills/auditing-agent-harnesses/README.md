@@ -77,7 +77,8 @@ git.
 and creates that directory on first use with mode 0700. Missing parents,
 including the root itself, get the default mode. It creates nothing under
 `apps/`, so `apps/<app>/evidence/` has to exist before `--out` names a
-file in it, and a missing directory is refused before anything is scored.
+file in it, and a missing directory, or one the receipt cannot be written
+to, is refused before anything is scored.
 To write a triage receipt straight to its canonical name, pass `--out` with
 `<root>/apps/<app>/evidence/<app>-v<version>-triage-<date>.jsonl`. A
 receipt left in `triage/` can be moved and renamed to that path
@@ -91,7 +92,7 @@ ledger's `round_date` is `YYYY-MM-DD`.
 | `SKILL.md` | Operational contract: phases, concern classes, gates |
 | `scripts/context-triage.py` | Context-triage harness (probe + baseline + contexts modes) |
 | `scripts/ledger-check.py` | Enum-locks the per-round coverage ledger (Phase 4 artifact) |
-| `scripts/generate-coverage-table.py` | Renders a ledger as the guide's coverage table (build artifact) |
+| `scripts/generate-coverage-table.py` | Renders a ledger as the guide's coverage table (build artifact); `--in-place GUIDE.md` splices it into a guide |
 | `scripts/tests/` | Offline tests for the harness and ledger tooling, run against a loopback mock with a placeholder key (no real key, no network). From the skill directory: `python3 -B -m unittest discover -s scripts/tests` |
 | `assets/corpus.jsonl` | 25 labeled byte-window excerpts (sanitized mirror) |
 | `references/corpus-README.md` | Corpus contents, rules, results, sanitization, threat model |
@@ -104,13 +105,23 @@ Each audit round appends one validated JSONL line to the app's ledger file
 (`<root>/apps/<app>/ledger.jsonl` in the data home): validation level
 (dual-run / solo / multi-agent / carryover with source round), per-class
 coverage with staleness dates (`evidence`, `carryover:<round_date>`, `n/a`),
-and per-window Jev outcomes with the gate rule that decided them.
+and per-window Jev outcomes with the gate rule that decided them. A Jev
+window's `rule` is one of four values: `below-threshold` (the confidence
+was under the threshold), `pipeline-benign-regardless` (a pipeline-shaped
+window read as another class, escalated whatever the confidence; the name
+predates the 1.3.0 gate), `confirm-band-lowered` (the confirm-band
+re-score lowered the confidence), and `backfill` (the outcome was recorded
+after the round, not taken from a run).
 `scripts/ledger-check.py <root>/apps/<app>/ledger.jsonl` enum-locks this
 schema at round close; a round whose ledger line fails the check is not
-closed. Coverage tables in the app guide are generated from the ledger by
-`scripts/generate-coverage-table.py` and are build artifacts: regenerate,
-never hand-edit. The ledger is the only hand-written record; a class
-without a ledger line is a class not audited.
+closed. Coverage tables in the app guide are generated from the ledger and
+are build artifacts: regenerate, never hand-edit.
+`scripts/generate-coverage-table.py <root>/apps/<app>/ledger.jsonl --in-place <root>/apps/<app>/guide.md`
+does it in place. It replaces the block from the marker line to the legend
+line and changes nothing else in the guide. A guide without exactly one
+marker line and one legend line, in that order, is refused and left
+untouched. The ledger is the only hand-written record; a class without a
+ledger line is a class not audited.
 
 ## Context-triage accelerator: history and results
 
@@ -179,6 +190,10 @@ and `references/baseline-results.json`.
   the last passing check forward with its date.
 - Accelerator egress to api.typesafe.ai varies by session. `probe` settles
   it with one unauthenticated request before a scored run.
+- Without `TYPESAFE_API_KEY`, `baseline` and `contexts` exit with status 2
+  and print `SKIP_REASON=TYPESAFE_API_KEY not set` before they read their
+  input. A malformed input file or a bad output path surfaces only once
+  the key is set.
 - The 0.75 auto-resolve threshold rides a moving model alias. Re-run
   `baseline` on every model update; receipts pin the resolved version.
 - Audit needles must match document language. The 2026-11-12
@@ -202,6 +217,7 @@ and `references/baseline-results.json`.
 
 ## Versions
 
+- 1.6.1: `baseline` opens its receipt before scoring, so a destination that cannot be written is refused with a reason and no API call is spent. `generate-coverage-table.py` gains `--in-place`, which splices the table into a guide. The no-key exit and the four Jev `rule` values are documented.
 - 1.6.0: one data home for everything a round writes, in an app-first layout (`apps/<app>/guide.md`, `ledger.jsonl`, `threads.jsonl`, `notes/`, `evidence/`) that honors `XDG_DATA_HOME` and `%LOCALAPPDATA%`. `guide.md` is app-general and never accumulates per-round narrative. `context-triage.py` writes default receipts to `<root>/baseline/` and `<root>/triage/` instead of the working directory.
 - 1.5.0: persistence moves out of `~/.cache` to XDG data home — evidence under `~/.local/share/agent-skills/auditing-agent-harnesses/evidence/<app>/`, plus a harness-neutral open-threads state file (current-state semantics; ledger and receipts stay append-only). Phase 1 now re-enumerates state/data directories on every version jump, and regression receipts require a context sample for every changed needle count.
 - 1.4.0 (#145): coverage ledger, `ledger-check.py` round-close check, coverage-table generator.
