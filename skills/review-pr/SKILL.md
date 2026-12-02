@@ -8,7 +8,7 @@ description: >
   on "code review", "PR review", "check this PR", or when a PR URL is provided.
 user-invocable: true
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Peer Code Review
@@ -49,6 +49,27 @@ Collect PR context using `gh` CLI. Always pass `--repo "$REPO"` explicitly.
 2. **Changed files**: `gh pr diff <number> --repo "$REPO" --name-only`
 3. **Code diff**: `gh pr diff <number> --repo "$REPO" | head -n 1000`
 4. **CI status**: `gh pr checks <number> --repo "$REPO"`
+5. **Type check Python PRs** (if any changed file ends in `.py`): run
+   [ty](https://docs.astral.sh/ty/) in a throwaway worktree — never modify the
+   working tree:
+
+```bash
+if gh pr diff <number> --repo "$REPO" --name-only | grep -q '\.py$'; then
+  worktree="$(mktemp -d)"
+  git worktree add --detach "$worktree" "$(gh pr view <number> --repo "$REPO" --json headRefName --jq .headRefName)" >/dev/null 2>&1
+  if command -v ty >/dev/null 2>&1; then
+    (cd "$worktree" && ty check --project . 2>&1 | tail -40)
+  else
+    uvx ty check --project "$worktree" 2>&1 | tail -40
+  fi
+  git worktree remove --force "$worktree"
+fi
+```
+
+ty is fast enough to run on every review (seconds, no warm-up cache needed),
+and on Python 3.12+ syntax it is strictly more current than mypy. Feed its
+diagnostics into the findings below as `[TYPES]`; a `ty` crash or config
+conflict is a `[NIT]` note, not a finding.
 
 ## Review Framework
 
@@ -63,6 +84,8 @@ Read the diff **twice** before commenting. Focus on these areas:
 - Logic correctness: does the code do what it claims?
 - Edge cases: null/undefined, empty collections, boundaries, errors
 - Bugs: off-by-one, race conditions, resource leaks
+- Type errors: run `ty check` (step 5 of Context Gathering) and triage its
+  diagnostics — flag only ones inside the PR's changed lines
 
 ### 3. Security & Safety
 - Input validation and sanitization
@@ -93,7 +116,7 @@ Read the diff **twice** before commenting. Focus on these areas:
 Use severity + category tags for every finding:
 
 - **Severity**: `[CRITICAL]` (must fix), `[MAJOR]` (should fix), `[MINOR]` (nice to have)
-- **Category**: `[BUG]` `[SECURITY]` `[PERF]` `[STYLE]` `[DOCS]` `[TEST]` `[NIT]`
+- **Category**: `[BUG]` `[TYPES]` `[SECURITY]` `[PERF]` `[STYLE]` `[DOCS]` `[TEST]` `[NIT]`
 
 For each finding provide:
 - Reference in `path/to/file.ext:line-start-line-end` form
@@ -110,6 +133,7 @@ For each finding provide:
 | Category | Count |
 | --- | --- |
 | [BUG] | n |
+| [TYPES] | n |
 | [SECURITY] | n |
 | [PERF] | n |
 | [STYLE] | n |
