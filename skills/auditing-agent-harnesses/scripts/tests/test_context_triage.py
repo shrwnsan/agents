@@ -433,6 +433,21 @@ class RefusalTests(TriageTest):
                     self.assert_refused(proc, marker, "no such output directory")
         self.assertFalse(missing.exists())
 
+    @unittest.skipIf(os.geteuid() == 0, "root ignores directory modes")
+    def test_unwritable_output_refused_before_scoring(self):
+        # A directory that exists but cannot be written to. baseline used to
+        # open its receipt only after scoring, so this lost the whole run.
+        locked = Path(self.tmp.name) / "locked"
+        locked.mkdir()
+        locked.chmod(0o555)
+        self.addCleanup(locked.chmod, 0o755)
+        for mode in ("baseline", "contexts"):
+            with self.subTest(mode=mode):
+                marker = f"M_REFUSE_UNWRITABLE_{mode}"
+                proc = self.run_mode(mode, marker, "--out", str(locked / "r.out"))
+                self.assert_refused(proc, marker, "cannot open receipt for writing")
+        self.assertEqual(list(locked.iterdir()), [])
+
     def test_unresolvable_data_home_refused(self):
         # No absolute home and no absolute XDG_DATA_HOME: the default root
         # would be relative and put the receipt under the working directory.
