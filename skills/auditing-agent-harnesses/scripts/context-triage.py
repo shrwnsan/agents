@@ -42,7 +42,14 @@ TRIAGE_OUT_DIR moves a default receipt to another directory, and --out
 names the file; neither creates a directory. The harness never
 overwrites without --force and never writes inside the skill directory,
 so a pinned receipt in references/ is refreshed by copying a file over
-it. contexts receipts are JSONL.
+it. The receipt is opened for writing before anything is scored, so a
+destination that cannot be written is refused with a reason and no API
+call is made. contexts receipts are JSONL.
+
+No key: without TYPESAFE_API_KEY, baseline and contexts stop before they
+read their input or resolve the receipt. They exit with status 2 and print
+SKIP_REASON=TYPESAFE_API_KEY not set, so a bad input file or a bad output
+path is not reported until the key is set.
 
 Usage:
   context-triage.py probe
@@ -242,6 +249,16 @@ def open_out(path: str | None, kind: str, force: bool) -> str:
     return path
 
 
+def open_receipt(path: str):
+    """Open a receipt for writing before anything is scored, so a
+    destination that cannot be written fails here, with a reason, and not
+    after the run has spent its API calls. LF on every platform."""
+    try:
+        return open(path, "w", newline="\n")
+    except OSError as e:
+        sys.exit(f"cannot open receipt for writing: {e}")
+
+
 def gate(predicted: str | None, confidence: float | None, pipeline_shaped: bool) -> str:
     if pipeline_shaped and predicted != "pipeline-indicator":
         return "escalate"  # a non-pipeline read of a pipeline-shaped context is disqualifying
@@ -290,30 +307,31 @@ def run_baseline(corpus_path: str, delay: float, reps: int, out: str | None, for
     warn_unflagged(corpus, lambda s: s["label"] == "pipeline-indicator"
                  and "pipeline_shaped" not in s)
 
-    # Resolve the receipt path before scoring: a refusal after the run would
-    # throw away every API call it made.
+    # Resolve and open the receipt before scoring: a refusal after the run
+    # would throw away every API call it made. A run that dies midway leaves
+    # an empty receipt behind; --force overwrites it.
     out_path = open_out(out, "triage-baseline", force)
 
-    rows = []
-    for s in corpus:
-        try:
-            predicted, confidence, resolved = score_majority(s["context"], delay, reps)
-            rows.append({
-                "id": s["id"],
-                "label": s["label"],
-                "predicted": predicted,
-                "confidence": confidence,
-                "pipeline_shaped": s.get("pipeline_shaped", False),
-                "gate": gate(predicted, confidence, s.get("pipeline_shaped", False)),
-                "model": resolved,
-                "reps": reps,
-            })
-        except Exception as e:  # noqa: BLE001 — record and continue
-            rows.append({"id": s.get("id", "<missing>"), "label": s.get("label", "<missing>"),
-                         "error": str(e)})
-        time.sleep(delay)
+    with open_receipt(out_path) as f:
+        rows = []
+        for s in corpus:
+            try:
+                predicted, confidence, resolved = score_majority(s["context"], delay, reps)
+                rows.append({
+                    "id": s["id"],
+                    "label": s["label"],
+                    "predicted": predicted,
+                    "confidence": confidence,
+                    "pipeline_shaped": s.get("pipeline_shaped", False),
+                    "gate": gate(predicted, confidence, s.get("pipeline_shaped", False)),
+                    "model": resolved,
+                    "reps": reps,
+                })
+            except Exception as e:  # noqa: BLE001 — record and continue
+                rows.append({"id": s.get("id", "<missing>"), "label": s.get("label", "<missing>"),
+                             "error": str(e)})
+            time.sleep(delay)
 
-    with open(out_path, "w", newline="\n") as f:  # LF on every platform
         json.dump(
             {
                 "generated": datetime.now().isoformat(timespec="seconds"),
@@ -369,7 +387,7 @@ def run_contexts(path: str, delay: float, confirm_band: float, out: str | None, 
     warn_unflagged(contexts, lambda c: "pipeline_shaped" not in c)
 
     out_path = open_out(out, "triage-contexts", force)
-    with open(out_path, "w", newline="\n") as f:  # LF on every platform
+    with open_receipt(out_path) as f:
         for c in contexts:
             try:
                 predicted, confidence, model = score_once(c["context"], delay)
