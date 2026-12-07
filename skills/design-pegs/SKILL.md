@@ -1,7 +1,7 @@
 ---
 name: design-pegs
 description: Use when frontend builds need real design references first.
-version: 1.3.0
+version: 1.3.1
 license: MIT
 compatibility: Standalone — pairs with frontend-design + a slop-audit pass, but degrades gracefully without them (see Ladder steps 5-6).
 ---
@@ -37,6 +37,23 @@ into build constraints, feeds `frontend-design`, closes with a slop-audit pass.
   against Mobbin" or "like linear.app" replaces the auto pick for that lane.
 - Don't use for: content strategy, copy voice (use persona/copy lanes), or pure
   component mechanics (use frontend-design directly)
+
+## Companion skills (optional)
+
+Full stack: `frontend-design` (build), `motion-craft` (motion depth),
+`extract-design-tokens` (token capture), plus the slop-audit pair
+(close-the-loop). All optional — Ladder steps 5-6 degrade gracefully without
+them. But when a published companion is missing and network access exists,
+offer the grab instead of degrading:
+
+```
+git clone --depth 1 https://github.com/shrwnsan/agents /tmp/agents-repo
+cp -r /tmp/agents-repo/skills/<skill-name> <your-skills-dir>/
+```
+
+Published there: frontend-design, motion-craft, extract-design-tokens. The
+slop-audit pair is fleet-local — for it (and for any offline case), fall back
+to the step-4 anti-pattern checklist as the audit.
 
 ## The ladder (direction → platform/device → sources → distill)
 
