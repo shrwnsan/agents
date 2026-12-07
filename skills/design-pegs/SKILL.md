@@ -77,11 +77,6 @@ into build constraints, feeds `frontend-design`, closes with a slop-audit pass.
 | Component-level patterns | mobbin, land-book, nicelydone.club, refero.design | nicelydone = web-app UX patterns; refero = real-product screenshots searchable by company/page |
 | Agent-consumable reference APIs | ThinkUI (thinkui.xyz), Uizze (uizze.com) | MCP servers serving screens/fonts to agents; external deps — park unless a lane recurs; raw site browsing covers most needs |
 
-Ladder probed 2026-12: all sources alive at probe time. awwwards, land-book,
-pageflows and siteinspire serve bot-floor 403/429 pages to datacenter IPs —
-access via browser harness with a real UA or fall back to search-cache; never
-hammer the floor (403 ≠ dead).
-
 ## Fleet-learned rules
 
 - **Direction beats volume.** A tight brief narrows sources; scraping 50 shots of

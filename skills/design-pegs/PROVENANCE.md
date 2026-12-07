@@ -49,6 +49,14 @@ Verdict: **borrow, don't install.**
 - Progressive disclosure shape (small SKILL.md + deep reference files).
 - The gates idea → externalized: an explicit slop-audit pass IS the gate.
 
+## Source access notes (probed 2026-12)
+
+All ladder sources were live at probe time. Four serve bot-floor 403/429
+pages to datacenter IPs — awwwards.com, land-book.com, pageflows.com,
+siteinspire.com — and minimal.gallery blocks them entirely: access via a
+browser harness with a real UA or fall back to search-cache discovery;
+403 ≠ dead, never hammer the floor.
+
 ## Also evaluated (same source post)
 
 - ThinkUI (thinkui.xyz) / Uizze (uizze.com) — MCP servers serving UI
