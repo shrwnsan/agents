@@ -1,8 +1,9 @@
 ---
 name: design-pegs
 description: Use when frontend builds need real design references first.
-version: 1.2.0
+version: 1.3.0
 license: MIT
+compatibility: Standalone — pairs with frontend-design + a slop-audit pass, but degrades gracefully without them (see Ladder steps 5-6).
 ---
 
 # Design Pegs — aligned reference acquisition
@@ -56,10 +57,14 @@ into build constraints, feeds `frontend-design`, closes with a slop-audit pass.
    (one entrance pattern + one micro-interaction), layout skeleton, 2-3 explicit
    "never" anti-patterns observed in the space's weaker pages.
 5. **Hand the constraint sheet to `frontend-design`** as part of the brief; the
-   build runs its own bold-direction commitment on top.
+   build runs its own bold-direction commitment on top. No `frontend-design`
+   (or equivalent design skill) available? Hand the sheet to the strongest
+   design guidance on the platform — it's plain markdown any agent or designer
+   can act on.
 6. **Close the loop**: a slop-audit pass on the build; if a peg promised
    something the build missed, name it in the audit ("peg: quote-bar pattern from
-   X, not present").
+   X, not present"). No audit skill? Run the step-4 anti-pattern list as the
+   checklist instead.
 
 ## Source ladder (pick by platform × direction)
 
@@ -150,6 +155,7 @@ disclosure shape, its gates idea (externalized to an explicit audit pass instead
 - [ ] 3-4 sources max, matched to platform × direction
 - [ ] 8-15 pegs, each with a steal-note (what/why, one line)
 - [ ] Constraint sheet emitted (palette/type/motion/skeleton/anti-patterns)
-- [ ] Build brief handed to frontend-design with the sheet attached
+- [ ] Build brief handed to the build skill (frontend-design or equivalent)
+- [ ] Companion skills unavailable? Sheet + anti-pattern list still actionable
 - [ ] Slop-audit pass ran on the build and named any unmet peg promises
 - [ ] Run event logged (`pegslog.py append`) + any veto events
