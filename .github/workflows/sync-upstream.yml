@@ -572,6 +572,34 @@ jobs:
           echo "::error::gh pr create failed. If the error is 'not permitted to create or approve pull requests', enable Settings -> Actions -> General -> Workflow permissions -> Allow GitHub Actions to create and approve pull requests. Meanwhile open it manually: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${BRANCH}"
           exit 1
 
+      - name: Merge the sync PR
+        # The weekly sync is meant to be hands-off (#149). A separate
+        # auto-merge-on-pull_request workflow cannot deliver that: runs
+        # triggered by this workflow's GITHUB_TOKEN always land in the
+        # approval queue (action_required, zero jobs), so every sync PR
+        # stranded until a human merged it. The main ruleset requires a PR
+        # with 0 reviews and no specific status checks, and the skills gate
+        # above already ran, so this token merges its own PR right here. A
+        # failure leaves the PR open for a manual merge; the next run reuses
+        # it (#172).
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          BRANCH="sync/upstream"
+          # No open PR means the run either pushed directly to main or found
+          # nothing to sync; both are already done.
+          PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -z "$PR" ]; then
+            echo "No open sync PR; nothing to merge"
+            exit 0
+          fi
+          if gh pr merge "$PR" --squash --delete-branch; then
+            echo "Merged sync PR #${PR} and deleted $BRANCH"
+          else
+            echo "::warning::self-merge failed; PR #${PR} stays open for a manual merge (the next run reuses it)"
+          fi
+
       - name: Cleanup
         if: always()
         run: rm -rf /tmp/upstream-*

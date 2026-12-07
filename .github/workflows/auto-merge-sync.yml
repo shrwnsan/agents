@@ -13,14 +13,16 @@ jobs:
   auto-merge:
     runs-on: ubuntu-latest
     if: |
-      (startsWith(github.head_ref, 'sync/vibekit-skills-') || github.head_ref == 'sync/upstream') &&
+      startsWith(github.head_ref, 'sync/vibekit-skills-') &&
       (github.actor == 'shrwnsan' || github.actor == 'nano-ade' ||
         github.actor == 'github-actions[bot]')
-    # github-actions[bot] is in the list because sync PRs are opened by the
-    # sync-upstream workflow's own GITHUB_TOKEN, so the pull_request event's
-    # actor is the bot, never the dispatching user. The lane is safe: the only
-    # writer of these branches is the sync workflow itself, and its content
-    # is pinned by .upstream.yml.
+    # sync/upstream is no longer in this lane: its PRs are opened by the
+    # sync-upstream workflow's own GITHUB_TOKEN, and pull_request runs from
+    # that token always land in the approval queue (action_required, zero
+    # jobs), so this lane never merged a single upstream sync PR (#151, #179,
+    # #188, #199 all merged by hand). The sync workflow now merges its own PR
+    # right after gating what it synced. This lane remains for the vibekit
+    # sync branches, which arrive with a human actor.
     steps:
       - name: Approve and merge
         env:
