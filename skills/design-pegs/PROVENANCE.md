@@ -39,8 +39,8 @@ Verdict: **borrow, don't install.**
 3. Philosophy collision: it prescribes ONE house style; per-project direction
    commitment (frontend-design doctrine) deliberately forbids convergence on a
    signature look across generations. Installing both = contradictory masters.
-4. Overlap: its slop-removal/checker role duplicates no-ai-design-slop +
-   audit-ai-design-slop (proven in production use), its motion layer duplicates
+4. Overlap: its slop-removal/checker role duplicates an explicit slop-audit
+   methodology (proven in production use), its motion layer duplicates
    motion-craft.
 
 ## What we borrowed

@@ -13,7 +13,7 @@ compatibility: Standalone — pairs with frontend-design + a slop-audit pass, bu
 The missing lane between "build this" and "build it well": systematically pull real
 references (pegs) matched to the direction, platform and device BEFORE prompting the
 build skill. Real references before the prompt is what separates "designed" from
-generic. Judgment lives in `frontend-design`; verification in a removal-first slop-audit pass (the no-ai-design-slop
+generic. Judgment lives in `frontend-design`; verification in a removal-first slop-audit pass
 methodology); this skill acquires and distills the evidence they consume.
 
 Full description: use when building any frontend and real design references are
