@@ -28,10 +28,10 @@ Verdict: **borrow, don't install.**
 ## Why not install
 
 1. Runtime model mismatch: Stop-hook + bundled browser gate assumes Claude Code;
-   Hermes equivalent = our audit pair run as an explicit pass, not a lifecycle
+   agent-native equivalent = an explicit audit pass run per build, not a lifecycle
    hook. A compatible Node (22+) was available in the evaluating runtime, so it
    would run — but the gate
-   adds no capability our audit pair lacks.
+   adds no capability an explicit audit pass lacks.
 2. 38MB bundled photography into the skills tree (sync/backup cost) for one
    house aesthetic.
 3. Philosophy collision: it prescribes ONE house style; per-project direction
@@ -50,5 +50,5 @@ Verdict: **borrow, don't install.**
 ## Refresh / re-vet
 
 Re-run this pass if: installing ever becomes desired (re-check runtime model +
-house-style collision), or upstream ships a Hermes-compatible gate mode. Pin if
+house-style collision), or upstream ships a tool-agnostic gate mode. Pin if
 partial vendoring ever happens (pin date + commit hash).

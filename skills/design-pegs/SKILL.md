@@ -1,13 +1,8 @@
 ---
 name: design-pegs
 description: Use when frontend builds need real design references first.
-version: 1.0.0
-author: Hermes Agent
+version: 1.1.0
 license: MIT
-metadata:
-  hermes:
-    tags: [design, references, ui, inspiration, frontend]
-    related_skills: [frontend-design, motion-craft, extract-design-tokens]
 ---
 
 # Design Pegs — aligned reference acquisition
