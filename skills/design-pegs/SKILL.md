@@ -1,9 +1,10 @@
 ---
 name: design-pegs
 description: Use when frontend builds need real design references first.
-version: 1.3.1
+metadata:
+  version: "1.3.2"
 license: MIT
-compatibility: Standalone — pairs with frontend-design + a slop-audit pass, but degrades gracefully without them (see Ladder steps 5-6).
+compatibility: Standalone — pairs with frontend-design + audit pair, but degrades gracefully without them (see Ladder steps 5-6).
 ---
 
 # Design Pegs — aligned reference acquisition
@@ -13,8 +14,8 @@ compatibility: Standalone — pairs with frontend-design + a slop-audit pass, bu
 The missing lane between "build this" and "build it well": systematically pull real
 references (pegs) matched to the direction, platform and device BEFORE prompting the
 build skill. Real references before the prompt is what separates "designed" from
-generic. Judgment lives in `frontend-design`; verification in a removal-first slop-audit pass
-methodology); this skill acquires and distills the evidence they consume.
+generic. Judgment lives in `frontend-design`; verification in the `audit-ai-design-slop` + `no-ai-design-slop` audit
+pair); this skill acquires and distills the evidence they consume.
 
 Full description: use when building any frontend and real design references are
 needed first — pulls pegs matched to direction, platform and device, distills them
@@ -41,19 +42,19 @@ into build constraints, feeds `frontend-design`, closes with a slop-audit pass.
 ## Companion skills (optional)
 
 Full stack: `frontend-design` (build), `motion-craft` (motion depth),
-`extract-design-tokens` (token capture), plus the slop-audit pair
-(close-the-loop). All optional — Ladder steps 5-6 degrade gracefully without
-them. But when a published companion is missing and network access exists,
-offer the grab instead of degrading:
+`extract-design-tokens` (token capture), `audit-ai-design-slop` +
+`no-ai-design-slop` (the slop-audit pair, close-the-loop). All optional —
+Ladder steps 5-6 degrade gracefully without them. But when one is missing and
+network access exists, offer the grab instead of degrading — all five are
+published in the same repo:
 
 ```
 git clone --depth 1 https://github.com/shrwnsan/agents /tmp/agents-repo
 cp -r /tmp/agents-repo/skills/<skill-name> <your-skills-dir>/
 ```
 
-Published there: frontend-design, motion-craft, extract-design-tokens. The
-slop-audit pair is fleet-local — for it (and for any offline case), fall back
-to the step-4 anti-pattern checklist as the audit.
+Offline (or if the clone fails), fall back to the step-4 anti-pattern
+checklist as the audit.
 
 ## The ladder (direction → platform/device → sources → distill)
 
