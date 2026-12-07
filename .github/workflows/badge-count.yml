@@ -1,10 +1,12 @@
 name: Badge count
 
 # Keeps the README skills badge and catalog prose in sync with the number of
-# skill directories containing a SKILL.md. Event-driven (push to main touches
-# skills/** or README.md), not scheduled: the count only changes via merges.
-# The bot's own commit carries [skip ci], so GitHub natively skips the
-# re-triggered run.
+# skill directories containing a SKILL.md. Two triggers, two roles: the push
+# event refreshes immediately on human merges; the daily schedule is the
+# catch-up for merges made with GITHUB_TOKEN (the sync-upstream self-merge,
+# the badge bot's own PR lane) — pushes by that token do not fire push
+# events, so a count-changing merge would otherwise leave the badge stale
+# until the next human merge. The scheduled recount no-ops when counts match.
 
 on:
   push:
@@ -13,6 +15,9 @@ on:
       - 'skills/**'
       - 'README.md'
       - '.github/workflows/badge-count.yml'
+  schedule:
+    # 03:17 UTC daily; off-round minute avoids top-of-hour scheduler congestion.
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
