@@ -13,7 +13,7 @@ description: >
 compatibility: Requires git, curl, jq, Node.js 18+, and network access to api.github.com. Behaviors for credential-injecting API proxies are conditional; see references/PLATFORMS.md for per-OS config and state locations.
 metadata:
   author: shrwnsan
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # GitHub Repo Migration
@@ -105,9 +105,11 @@ path—the executing platform knows its own conventions:
      PR; merged branches are dropped, unmerged ones are pushed to the
      target fork. Branches that mirror upstream's own branches (gh-pages,
      dev, wip) need no triage.
-3. **Migrate in batches** (respecting Core rules 1, 2, 4):
-   `POST /repos/<parent-owner>/<parent-repo>/forks` on a direct
-   connection → identity-check the response → upload carried branches.
+3. **Preflight, then migrate in batches** (respecting Core rules 1, 2, 4):
+   run the batch with `--preflight` first (see Bundled script) and read
+   every line. Then `POST /repos/<parent-owner>/<parent-repo>/forks` on a
+   direct connection → identity-check the response → upload carried
+   branches.
 4. **Verify each batch.** `GET /repos/<target>/<name>` returns 200 and
    `parent.full_name` matches the upstream parent. Spot-check the default
    branch matches upstream where the class demands it.
@@ -124,6 +126,15 @@ are set and `--allow-proxy` is absent, it strips them in-process so calls
 go direct. It then refuses to fork unless `/user` confirms the target
 account (rule 2)—the identity gate is the enforcement point, not the
 proxy check.
+
+Add `--preflight` to check a batch before any fork exists. It runs the same
+`/user` identity gate, then looks up each parent and prints the destination
+the fork call would request (`<target>/<repo>`), the upstream default branch,
+and a note when a repo with that name already exists on the target. It sends
+GET requests only and writes no state file. It exits non-zero when the
+identity gate fails or any parent is malformed, not found, or cannot be
+looked up (rate limit, server error, network). A name collision is flagged
+but does not change the exit code, so read the notes before the real run.
 
 ## Failure playbook
 

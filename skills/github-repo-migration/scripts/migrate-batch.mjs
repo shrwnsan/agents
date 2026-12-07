@@ -6,10 +6,14 @@
 // Usage:
 //   node migrate-batch.mjs --parent owner/repo [--parent owner/repo ...]
 //                          [--config <path>] [--state <path>]
-//                          [--allow-proxy]
+//                          [--allow-proxy] [--preflight]
 //
 // Refuses to run behind a credential-injecting proxy unless --allow-proxy
 // is passed (see references/PLATFORMS.md, rule 1 in SKILL.md).
+//
+// --preflight checks the plan without forking: the same identity gate, then
+// GET requests only (no POST, no state file). Exits 1 when the gate fails or
+// any parent is malformed, not found, or cannot be looked up.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { homedir } from 'os';
@@ -46,6 +50,7 @@ function readConfig(path) {
 // ---- args ---------------------------------------------------------------
 const args = process.argv.slice(2);
 const allowProxy = args.includes('--allow-proxy');
+const preflight = args.includes('--preflight');
 const parents = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--parent') parents.push(args[++i]);
@@ -98,33 +103,50 @@ const me = await gh('/user');
 const meLogin = (await me.json()).login;
 if (meLogin !== target) fail(`token authenticates as "${meLogin}", expected "${target}"—refusing to fork (SKILL.md rule 2)`);
 
-// preflight mode: verify the plan without forking. For each parent, resolve the
-// upstream repo, the would-be destination, and any existing fork collision.
-const preflight = process.argv.includes('--preflight');
+// preflight mode: check the plan without forking. GET requests only, no state
+// file. Per parent: resolve the upstream, show the destination the fork call
+// below would request ({ name: repo }), and flag a repo already using that name.
+// A lookup that fails (rate limit, 5xx, network) is an ERR, never a clean OK.
+async function lookup(path) {
+  try {
+    const res = await gh(path);
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  } catch (e) {
+    return { status: 0, body: { message: `network error: ${e && e.message ? e.message : e}` } };
+  }
+}
+const lookupFailed = (what, r) => `${what} failed: ${r.status ? `HTTP ${r.status} ` : ''}${r.body.message || ''}`.trim();
+
 if (preflight) {
   console.log(`preflight: authenticated as "${meLogin}" (target "${target}")—identity OK`);
   const plan = [];
   for (const p of parents) {
+    const [owner, repo] = p.split('/');
+    if (!owner || !repo) { plan.push({ parent: p, ok: false, reason: 'bad parent format' }); continue; }
     await sleep(throttleMs);
-    const upstream = await (await gh(`/repos/${p}`)).json().catch(() => ({}));
-    if (!upstream.full_name) { plan.push({ parent: p, ok: false, reason: 'upstream not found/private' }); continue; }
-    const existing = await (await gh(`/repos/${target}/${upstream.name}`)).json().catch(() => ({}));
-    plan.push({
-      parent: p,
-      ok: true,
-      upstream_default_branch: upstream.default_branch,
-      destination: `${target}/${upstream.name}`,
-      collision: existing.full_name ? `fork already exists at ${existing.full_name} (parent: ${existing.parent ? existing.parent.full_name : '?'})` : null,
-    });
+    const up = await lookup(`/repos/${owner}/${repo}`);
+    if (up.status === 404) { plan.push({ parent: p, ok: false, reason: 'upstream not found/private' }); continue; }
+    if (up.status !== 200 || !up.body.full_name) { plan.push({ parent: p, ok: false, reason: lookupFailed('upstream lookup', up) }); continue; }
+    const dest = await lookup(`/repos/${target}/${repo}`);
+    if (dest.status !== 200 && dest.status !== 404) { plan.push({ parent: p, ok: false, reason: lookupFailed('destination lookup', dest) }); continue; }
+    const notes = [];
+    if (up.body.full_name.toLowerCase() !== p.toLowerCase()) notes.push(`upstream now at ${up.body.full_name}`);
+    if (dest.status === 200) {
+      const ex = dest.body;
+      const sameParent = ex.fork && ex.parent && ex.parent.full_name.toLowerCase() === up.body.full_name.toLowerCase();
+      notes.push(sameParent
+        ? `fork already exists at ${ex.full_name}`
+        : `name taken by ${ex.full_name} (${ex.fork && ex.parent ? 'fork of ' + ex.parent.full_name : 'not a fork'})`);
+    }
+    plan.push({ parent: p, ok: true, upstream_default_branch: up.body.default_branch, destination: `${target}/${repo}`, notes });
   }
   for (const r of plan) {
     if (!r.ok) { console.log(`ERR ${r.parent}—${r.reason}`); continue; }
-    console.log(`OK  ${r.parent} -> ${r.destination} (default: ${r.upstream_default_branch})${r.collision ? ' | ' + r.collision : ''}`);
+    console.log(`OK  ${r.parent} -> ${r.destination} (default: ${r.upstream_default_branch})${r.notes.map(n => ' | ' + n).join('')}`);
   }
   const bad = plan.filter(r => !r.ok).length;
   console.log(`preflight ${plan.length - bad}/${plan.length} resolvable; no forks created`);
-  if (bad) process.exit(1);
-  process.exit(0);
+  process.exit(bad ? 1 : 0);
 }
 
 // load state
