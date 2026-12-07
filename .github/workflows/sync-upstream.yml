@@ -365,7 +365,7 @@ jobs:
                   # clone's own repository metadata.
                   shutil.copytree(
                       src, dst,
-                      ignore=shutil.ignore_patterns(*exclude, ".git"),
+                      ignore=shutil.ignore_patterns(*(exclude or []), ".git"),
                   )
                   restored = []
                   for keep, keep_path in kept_files.items():
