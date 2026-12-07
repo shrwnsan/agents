@@ -1,7 +1,7 @@
 ---
 name: design-pegs
 description: Use when frontend builds need real design references first.
-version: 1.1.0
+version: 1.2.0
 license: MIT
 ---
 
@@ -65,12 +65,22 @@ into build constraints, feeds `frontend-design`, closes with a slop-audit pass.
 
 | Need | Sources | Notes |
 |-----|---------|-------|
-| Desktop web / SaaS / landing | awwwards.com, godly.website, land-book.com, siteinspire.com | awwwards = award quality; godly = current trends; land-book = searchable by component |
+| Desktop web / SaaS / landing | awwwards.com, godly.website (now "Recent"), land-book.com, siteinspire.com | awwwards = award quality; Recent = current trends (rebranded from Godly); land-book = searchable by component; siteinspire = style/subject filters |
+| Startup / AI-tool trends, industry-matched | seesaw.website, godly.website | seesaw = buckets by industry (AI, marketing, crypto…) + typeface filter; strongest 2026 newcomer |
 | App UX flows (mobile/native) | mobbin.com, pageflows.com | real flows, not static shots; pick the closest platform match |
 | Dark / expressive / studio sites | dark.design, awwwards (dark tag) | best for games, AI tools, dev-tools |
 | Typography-led / editorial | typewolf.com, siteinspire | pairing evidence, not screenshots |
-| Component-level patterns | mobbin, land-book (component search) | forms, pricing, onboarding specifics |
+| Minimal / restraint / whitespace | minimal.gallery, siteinspire | minimal.gallery blocks datacenter IPs entirely — human-browser/cached-discovery source |
+| Single-page sites | onepagelove.com | the one-page niche, deep archive |
+| App-store screenshots | scrnshts.club, pttrns.com | store-listing and mobile-UI patterns |
+| Landing-page volume sweep | lapa.ninja, landingfolio.com, saaslandingpage.com, saaspages.xyz | quantity tier when breadth beats curation; category/color filters |
+| Component-level patterns | mobbin, land-book, nicelydone.club, refero.design | nicelydone = web-app UX patterns; refero = real-product screenshots searchable by company/page |
 | Agent-consumable reference APIs | ThinkUI (thinkui.xyz), Uizze (uizze.com) | MCP servers serving screens/fonts to agents; external deps — park unless a lane recurs; raw site browsing covers most needs |
+
+Ladder probed 2026-12: all sources alive at probe time. awwwards, land-book,
+pageflows and siteinspire serve bot-floor 403/429 pages to datacenter IPs —
+access via browser harness with a real UA or fall back to search-cache; never
+hammer the floor (403 ≠ dead).
 
 ## Fleet-learned rules
 

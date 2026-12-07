@@ -20,7 +20,7 @@ README.md                       This file
 1. Pin the peg brief (product, platform/device, direction, exemplars) — gaps are
    derived from product + audience, not asked.
 2. Pick 3-4 sources matched to platform × direction (awwwards, Godly, Land-book,
-   Siteinspire, Mobbin, Pageflows, typewolf, dark.design). Consult the run log
+   Siteinspire, Mobbin, Pageflows, typewolf, dark.design, seesaw, onepagelove, Refero and more). Consult the run log
    first — proven yields beat the static table.
 3. Capture 8-15 pegs, each with a one-line steal-note.
 4. Distill into constraints: palette roles, type pairing, motion vocabulary,
