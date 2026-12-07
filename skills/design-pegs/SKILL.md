@@ -118,10 +118,10 @@ Caps (anti-slop): >300 unpromoted lines = smell, run a distill/promote pass
 (`pegslog.py stats`) before the next pegs job; log paths and counts, never
 screenshots or credentials.
 
-## Provenance note (skill-vetting, 2026-12-06)
+## Provenance (vetted 2026-12)
 
 Method inspired by the reference-first thesis of Leonxlnx/taste-skill (MIT, 126k
-stars, vetted — see `references/taste-skill-vet.md`). NOT installed: it is a
+stars, vetted — see `PROVENANCE.md`). NOT installed: it is a
 Claude Code-native build system (Stop-hook gate, Node 22+ + Chrome, 38MB bundled
 assets, one opinionated house style) whose single house style collides with
 per-project direction commitment (frontend-design doctrine). Borrowed: real-references-before-prompt, progressive

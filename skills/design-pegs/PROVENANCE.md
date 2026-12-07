@@ -1,6 +1,8 @@
 # Taste Skill vet record (2026-12-06)
 
-Target: Leonxlnx/taste-skill — vetted per devops/skill-vetting 6-step pass.
+Target: Leonxlnx/taste-skill — vetted through a six-step pass (license and
+provenance, runtime dependencies, content quality, functional overlap,
+monetization funnel).
 Verdict: **borrow, don't install.**
 
 ## Facts (verified live)
@@ -46,6 +48,16 @@ Verdict: **borrow, don't install.**
 - Real-references-before-prompt as the core lane (→ design-pegs SKILL.md).
 - Progressive disclosure shape (small SKILL.md + deep reference files).
 - The gates idea → externalized: an explicit slop-audit pass IS the gate.
+
+## Also evaluated (same source post)
+
+- ThinkUI (thinkui.xyz) / Uizze (uizze.com) — MCP servers serving UI
+  references/screens/fonts to agents. Parked: closed external services; raw
+  site browsing covers the need (see the ladder's agent-APIs row).
+- Outclass (outclass.design) — mobile-app generation to Figma. Different job;
+  out of scope for a reference-acquisition skill.
+- Impeccable (impeccable.style) — in-agent slop-removal/QA bar. Covered here
+  by the explicit slop-audit pass that closes every build.
 
 ## Refresh / re-vet
 

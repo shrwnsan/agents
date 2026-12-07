@@ -10,7 +10,7 @@ prompt is what separates "designed" from generic.
 
 ```
 SKILL.md                        Agent-facing method (the ladder, rules, loop)
-references/taste-skill-vet.md   Provenance: vet of Leonxlnx/taste-skill + why not vendored
+PROVENANCE.md                 Provenance: taste-skill vet + why not vendored
 scripts/pegslog.py              Run telemetry: append / consult / aggregate (stdlib-only)
 README.md                       This file
 ```
@@ -46,7 +46,7 @@ python3 scripts/pegslog.py stats
 
 Native skill (authored for this collection). Method inspired by the
 reference-first thesis of [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill)
-(MIT, vetted 2026-12 — see `references/taste-skill-vet.md` for the full pass and
+(MIT, vetted 2026-12 — see `PROVENANCE.md` for the full pass and
 why it was borrowed-from rather than installed: Claude Code-native runtime
 model, bundled 38MB assets, single house style vs per-project direction).
 
