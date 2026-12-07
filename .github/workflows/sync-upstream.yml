@@ -488,6 +488,23 @@ jobs:
           print(f"\nManifest: {len(manifest['entries'])} entries, changes={has_changes}, meaningful={has_changes or entries_meaningful}")
           PYEOF
 
+      - name: Gate synced skills
+        # Sync PRs are opened with this workflow's GITHUB_TOKEN, and events
+        # from that token never trigger pull_request workflows, so the
+        # skill-quality-gate job does not run on them. Run its structure and
+        # frontmatter checks here on every skill the sync touched, before
+        # anything is committed: a broken sync fails the run instead of
+        # opening a PR that looks routine.
+        run: |
+          status=0
+          for dir in $({ git diff --name-only HEAD -- skills; git ls-files --others --exclude-standard -- skills; } | cut -d/ -f1-2 | sort -u); do
+            [ -f "$dir/SKILL.md" ] || continue
+            echo "== $dir"
+            python3 skills/skill-quality-gate/scripts/check_structure.py "$dir" || status=1
+            python3 skills/skill-quality-gate/scripts/check_frontmatter.py "$dir" || status=1
+          done
+          exit $status
+
       - name: Commit and open PR (or push if main is unprotected)
         env:
           GH_TOKEN: ${{ github.token }}
