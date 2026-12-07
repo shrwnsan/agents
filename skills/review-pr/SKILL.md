@@ -8,13 +8,15 @@ description: >
   on "code review", "PR review", "check this PR", or when a PR URL is provided.
 user-invocable: true
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Peer Code Review
 
 Review pull requests with structured feedback using severity-tagged findings.
-Reads the diff and CI status — does not modify the working tree.
+Reads the diff and CI status. Never changes your checked-out files or branches.
+The Python type check fetches the PR head into `.git` (`FETCH_HEAD` and any
+missing objects) and adds a temporary linked worktree, which it removes again.
 
 ## Pre-Review Confirmation
 
@@ -49,6 +51,55 @@ Collect PR context using `gh` CLI. Always pass `--repo "$REPO"` explicitly.
 2. **Changed files**: `gh pr diff <number> --repo "$REPO" --name-only`
 3. **Code diff**: `gh pr diff <number> --repo "$REPO" | head -n 1000`
 4. **CI status**: `gh pr checks <number> --repo "$REPO"`
+5. **Type check Python PRs** (if any changed file ends in `.py`): run
+   [ty](https://docs.astral.sh/ty/) on the PR head in a throwaway worktree. Take
+   the head from `refs/pull/<number>/head`, which exists for fork PRs too, and
+   compare it with the head commit GitHub reports. Never use a local branch of
+   the same name: it can be stale or missing. `origin` must be the remote that
+   points at `$REPO`:
+
+```bash
+if gh pr diff <number> --repo "$REPO" --name-only | grep -q '\.py$'; then
+  head_sha="$(gh pr view <number> --repo "$REPO" --json headRefOid --jq .headRefOid)"
+  worktree="$(mktemp -d)"
+  if git fetch --quiet origin "pull/<number>/head" \
+     && [ "$(git rev-parse FETCH_HEAD)" = "$head_sha" ] \
+     && git worktree add --detach "$worktree" FETCH_HEAD >/dev/null 2>&1; then
+    if command -v ty >/dev/null 2>&1; then
+      (cd "$worktree" && ty check --project . 2>&1 | tail -40)
+    elif command -v uvx >/dev/null 2>&1; then
+      (cd "$worktree" && uvx ty@1.2.0 check --project . 2>&1 | tail -40)
+    else
+      echo "type check skipped: neither ty nor uvx is installed"
+    fi
+    git worktree remove --force "$worktree"
+  else
+    echo "type check skipped: could not check out the head of PR #<number>"
+    rmdir "$worktree"
+  fi
+fi
+```
+
+A completed run ends with ty's own summary line: `All checks passed!` or
+`Found N diagnostics` (`diagnostic` when N is 1). If the output says the check
+was skipped, or does not end with that line (a failed `uvx`, a crash), report
+the PR as not type-checked, never as type-clean. The output is cut to its last
+40 lines: if the summary counts more diagnostics than you can see, rerun the
+block with `--output-format concise` added to the `ty check` command, which
+prints one line per diagnostic. If the command is interrupted, its worktree
+stays behind. Find it with `git worktree list` and remove it with
+`git worktree remove --force <path>`; `git worktree prune` only drops entries
+whose directory is already gone. The `uvx` fallback pins ty so a machine without
+ty runs the same bytes every time. An installed `ty` runs as installed. Change
+the pin on purpose.
+
+A fresh worktree has no `.venv`, so ty reports `import-not-found` for
+third-party packages. If your checkout has a `.venv`, add
+`--python "<checkout>/.venv"` to the `ty check` command, and treat any
+`import-not-found` that remains as noise, not a finding. ty is fast enough to
+run on every review (seconds, no warm-up cache needed). Feed its diagnostics
+into the findings below as `[TYPES]`; a `ty` crash or config conflict is a
+`[NIT]` note, not a finding.
 
 ## Review Framework
 
@@ -63,6 +114,8 @@ Read the diff **twice** before commenting. Focus on these areas:
 - Logic correctness: does the code do what it claims?
 - Edge cases: null/undefined, empty collections, boundaries, errors
 - Bugs: off-by-one, race conditions, resource leaks
+- Type errors: run `ty check` (step 5 of Context Gathering) and triage its
+  diagnostics — flag only ones inside the PR's changed lines
 
 ### 3. Security & Safety
 - Input validation and sanitization
@@ -93,7 +146,7 @@ Read the diff **twice** before commenting. Focus on these areas:
 Use severity + category tags for every finding:
 
 - **Severity**: `[CRITICAL]` (must fix), `[MAJOR]` (should fix), `[MINOR]` (nice to have)
-- **Category**: `[BUG]` `[SECURITY]` `[PERF]` `[STYLE]` `[DOCS]` `[TEST]` `[NIT]`
+- **Category**: `[BUG]` `[TYPES]` `[SECURITY]` `[PERF]` `[STYLE]` `[DOCS]` `[TEST]` `[NIT]`
 
 For each finding provide:
 - Reference in `path/to/file.ext:line-start-line-end` form
@@ -110,6 +163,7 @@ For each finding provide:
 | Category | Count |
 | --- | --- |
 | [BUG] | n |
+| [TYPES] | n |
 | [SECURITY] | n |
 | [PERF] | n |
 | [STYLE] | n |
