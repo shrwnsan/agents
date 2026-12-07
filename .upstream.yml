@@ -2,6 +2,8 @@
 #
 # Maps remote repos + paths to local directories.
 # To add a new source, add an entry here and re-run the workflow.
+# `path: .` syncs the whole upstream repo (minus `exclude`); the clone's own
+# .git is never copied.
 # Entries sync the upstream default branch unless an optional `ref:` pins a
 # branch or tag. Provenance lives in .upstream-manifest.json (repo HEAD and,
 # per entry, `source_commit`: the last commit that touched the synced source).
