@@ -14,8 +14,9 @@ metadata:
 # Peer Code Review
 
 Review pull requests with structured feedback using severity-tagged findings.
-Reads the diff and CI status. Never changes your checked-out files or branches;
-the Python type check adds a temporary linked worktree and removes it again.
+Reads the diff and CI status. Never changes your checked-out files or branches.
+The Python type check fetches the PR head into `.git` (`FETCH_HEAD` and any
+missing objects) and adds a temporary linked worktree, which it removes again.
 
 ## Pre-Review Confirmation
 
@@ -66,8 +67,10 @@ if gh pr diff <number> --repo "$REPO" --name-only | grep -q '\.py$'; then
      && git worktree add --detach "$worktree" FETCH_HEAD >/dev/null 2>&1; then
     if command -v ty >/dev/null 2>&1; then
       (cd "$worktree" && ty check --project . 2>&1 | tail -40)
-    else
+    elif command -v uvx >/dev/null 2>&1; then
       (cd "$worktree" && uvx ty@1.2.0 check --project . 2>&1 | tail -40)
+    else
+      echo "type check skipped: neither ty nor uvx is installed"
     fi
     git worktree remove --force "$worktree"
   else
@@ -77,10 +80,18 @@ if gh pr diff <number> --repo "$REPO" --name-only | grep -q '\.py$'; then
 fi
 ```
 
-If the output says the check was skipped, report the PR as not type-checked,
-never as type-clean. If the command is interrupted, run `git worktree prune` to
-drop the stale entry. The `uvx` fallback pins ty so every review runs the same
-bytes; change the pin on purpose.
+A completed run ends with ty's own summary line: `All checks passed!` or
+`Found N diagnostics` (`diagnostic` when N is 1). If the output says the check
+was skipped, or does not end with that line (a failed `uvx`, a crash), report
+the PR as not type-checked, never as type-clean. The output is cut to its last
+40 lines: if the summary counts more diagnostics than you can see, rerun the
+block with `--output-format concise` added to the `ty check` command, which
+prints one line per diagnostic. If the command is interrupted, its worktree
+stays behind. Find it with `git worktree list` and remove it with
+`git worktree remove --force <path>`; `git worktree prune` only drops entries
+whose directory is already gone. The `uvx` fallback pins ty so a machine without
+ty runs the same bytes every time. An installed `ty` runs as installed. Change
+the pin on purpose.
 
 A fresh worktree has no `.venv`, so ty reports `import-not-found` for
 third-party packages. If your checkout has a `.venv`, add
