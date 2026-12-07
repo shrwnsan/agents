@@ -203,21 +203,28 @@ jobs:
               print(f"Syncing: {name} ({entry_kind}) from {repo} ({path})")
               print(f"{'='*40}")
 
-              # Clone upstream (sparse). Optional per-entry `ref` pins a branch
-              # or tag instead of the default branch.
+              # Clone upstream (sparse for sub-paths). Optional per-entry `ref`
+              # pins a branch or tag instead of the default branch.
+              # `path: .` means the whole repo. Cone-mode sparse-checkout reads
+              # "." as "root-level files only" and silently drops every
+              # subdirectory, so whole-repo entries get a plain shallow clone.
               ref = entry.get("ref")
+              whole_repo = os.path.normpath(path) == "."
               upstream_dir = f"/tmp/upstream-{name}"
               if os.path.exists(upstream_dir):
                   shutil.rmtree(upstream_dir)
-              clone_cmd = ["git", "clone", "--depth", "1", "--sparse"]
+              clone_cmd = ["git", "clone", "--depth", "1"]
+              if not whole_repo:
+                  clone_cmd.append("--sparse")
               if ref:
                   clone_cmd += ["--branch", ref]
               clone_cmd += [f"https://github.com/{repo}.git", upstream_dir]
               subprocess.run(clone_cmd, check=True, capture_output=True)
-              subprocess.run(
-                  ["git", "sparse-checkout", "set", path],
-                  cwd=upstream_dir, check=True, capture_output=True
-              )
+              if not whole_repo:
+                  subprocess.run(
+                      ["git", "sparse-checkout", "set", path],
+                      cwd=upstream_dir, check=True, capture_output=True
+                  )
 
               # Capture upstream commit hash (repo HEAD at clone time)
               result = subprocess.run(
@@ -299,6 +306,7 @@ jobs:
 
                   # Show files to sync
                   for root, dirs, files in os.walk(src):
+                      dirs[:] = [d for d in dirs if d != ".git"]
                       for file in files:
                           rel = os.path.relpath(os.path.join(root, file), src)
                           print(f"  {rel}")
@@ -309,7 +317,7 @@ jobs:
                   # Diff if directory already exists
                   if os.path.isdir(dst):
                       result = subprocess.run(
-                          ["diff", "-ru", dst, src],
+                          ["diff", "-ru", "-x", ".git", dst, src],
                           capture_output=True, text=True
                       )
                       if result.stdout:
@@ -353,9 +361,11 @@ jobs:
                               shutil.move(keep_path, os.path.join(backup_dir, keep))
                               kept_files[keep] = os.path.join(backup_dir, keep)
                       shutil.rmtree(dst)
+                  # .git is never vendored: a whole-repo `src` contains the
+                  # clone's own repository metadata.
                   shutil.copytree(
                       src, dst,
-                      ignore=shutil.ignore_patterns(*exclude) if exclude else None,
+                      ignore=shutil.ignore_patterns(*(exclude or []), ".git"),
                   )
                   restored = []
                   for keep, keep_path in kept_files.items():
@@ -477,6 +487,23 @@ jobs:
                   f.write("\n")
           print(f"\nManifest: {len(manifest['entries'])} entries, changes={has_changes}, meaningful={has_changes or entries_meaningful}")
           PYEOF
+
+      - name: Gate synced skills
+        # Sync PRs are opened with this workflow's GITHUB_TOKEN, and events
+        # from that token never trigger pull_request workflows, so the
+        # skill-quality-gate job does not run on them. Run its structure and
+        # frontmatter checks here on every skill the sync touched, before
+        # anything is committed: a broken sync fails the run instead of
+        # opening a PR that looks routine.
+        run: |
+          status=0
+          for dir in $({ git diff --name-only HEAD -- skills; git ls-files --others --exclude-standard -- skills; } | cut -d/ -f1-2 | sort -u); do
+            [ -f "$dir/SKILL.md" ] || continue
+            echo "== $dir"
+            python3 skills/skill-quality-gate/scripts/check_structure.py "$dir" || status=1
+            python3 skills/skill-quality-gate/scripts/check_frontmatter.py "$dir" || status=1
+          done
+          exit $status
 
       - name: Commit and open PR (or push if main is unprotected)
         env:
