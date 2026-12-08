@@ -11,7 +11,7 @@ Source: https://github.com/jdemaeyer/brightsky
 
 import asyncio
 from datetime import timezone, datetime, date, timedelta
-from typing import Optional
+from typing import Any, Optional
 import urllib.request
 import urllib.parse
 import json
@@ -222,7 +222,7 @@ class DWDProvider(WeatherProvider):
             return results
 
         # Group hourly data by date, aggregate daily
-        daily = {}
+        daily: dict[date, dict[str, Any]] = {}
         for entry in weather_list:
             ts = entry.get("timestamp", "")
             if not ts:

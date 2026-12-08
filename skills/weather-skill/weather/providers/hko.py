@@ -156,7 +156,7 @@ class HKOProvider(WeatherProvider):
 
         return WeatherData(
             location="Hong Kong",
-            temperature=temp,
+            temperature=temp if temp is not None else 0.0,
             temp_high=temp_high,
             temp_low=temp_low,
             humidity=humidity,

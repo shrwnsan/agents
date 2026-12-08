@@ -10,6 +10,7 @@ import asyncio
 import json
 import urllib.parse
 import urllib.request
+import urllib.error
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
@@ -38,7 +39,8 @@ _WMO_CODE_MAP: dict[int, WeatherCondition] = {
 
 _BASE_URL = "https://api.open-meteo.com/v1/forecast"
 _CURRENT_PARAMS = (
-    "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,apparent_temperature"
+    "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,"
+    "wind_direction_10m,apparent_temperature"
 )
 _DAILY_PARAMS = (
     "weather_code,temperature_2m_max,temperature_2m_min,"
@@ -173,6 +175,7 @@ class OpenMeteoProvider(WeatherProvider):
             feels_like=current.get("apparent_temperature"),
             humidity=current.get("relative_humidity_2m"),
             wind_speed=current.get("wind_speed_10m"),
+            wind_direction=deg_to_compass(current.get("wind_direction_10m")),
             temp_high=max_temps[0] if max_temps else None,
             temp_low=min_temps[0] if min_temps else None,
             precipitation_chance=precip_chances[0] if precip_chances else None,
@@ -223,6 +226,19 @@ class OpenMeteoProvider(WeatherProvider):
                 )
             )
         return forecasts
+
+
+_COMPASS_POINTS = (
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+)
+
+
+def deg_to_compass(deg: float | None) -> str | None:
+    """Map wind direction in degrees to a 16-point compass string."""
+    if deg is None:
+        return None
+    return _COMPASS_POINTS[round(deg / 22.5) % 16]
 
 
 def _format_time(iso: str) -> str:

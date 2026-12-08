@@ -16,6 +16,6 @@ __all__ = [
     "TelegramSender",
 ]
 
-def get_telegram_sender(bot_token: str = None, chat_id: str = None):
+def get_telegram_sender(bot_token: str | None = None, chat_id: str | None = None):
     """Get Telegram Bot sender."""
     return TelegramSender(bot_token=bot_token, default_chat_id=chat_id)

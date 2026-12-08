@@ -11,7 +11,7 @@ import asyncio
 import math
 import os
 from datetime import timezone, datetime, date, timedelta
-from typing import Optional
+from typing import Any, Optional
 import urllib.request
 import urllib.parse
 import json
@@ -276,7 +276,7 @@ class KMAProvider(WeatherProvider):
                  .get("items", {}).get("item", []))
 
         # Group by date
-        daily = {}
+        daily: dict[str, dict[str, Any]] = {}
         for item in items:
             fc_date_str = item.get("fcstDate", "")
             cat = item.get("category", "")
