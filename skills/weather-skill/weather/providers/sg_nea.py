@@ -145,7 +145,8 @@ class SGNEAProvider(WeatherProvider):
             if readings:
                 stations = readings[0].get("data", [])
                 values = [s.get("value") for s in stations if s.get("value") is not None]
-                humidity = round(_avg(values)) if _avg(values) is not None else None
+                avg = _avg(values)
+                humidity = round(avg) if avg is not None else None
 
         # 24h forecast for condition description and temp range
         condition = WeatherCondition.UNKNOWN

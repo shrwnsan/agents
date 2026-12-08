@@ -7,6 +7,7 @@ Free tier: 1000 calls/day.
 """
 
 import urllib.request
+import urllib.error
 import urllib.parse
 import json
 from datetime import datetime, timezone
@@ -46,19 +47,10 @@ class OpenWeatherMapProvider(WeatherProvider):
             api_key: OpenWeatherMap API key (get free at openweathermap.org)
         """
         self.api_key = api_key
-        self._priority = 10  # Fallback priority
 
     @property
     def name(self) -> str:
         return "openweathermap"
-
-    @property
-    def priority(self) -> int:
-        return self._priority
-
-    @property
-    def supports_forecast(self) -> bool:
-        return True
 
     def supports_location(self, location: Location) -> bool:
         """OpenWeatherMap supports all global locations."""

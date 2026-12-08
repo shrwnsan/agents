@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from models import WeatherData, Location
+    from ..models import WeatherData, Location
 
 
 class ProviderError(Exception):
