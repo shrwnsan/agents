@@ -36,7 +36,8 @@ Unsure? Read more code, then ask with short options.
 ## Git
 - Conventional Commits: `type(scope): summary` (feat, fix, refactor, docs, chore, test, ci). Small, reviewable commits.
 - PRs: squash-merge by default — the PR title becomes the commit subject; merge commits only where repo history does.
-- PRs: merge one at a time. Stacked PR: retarget to the real target once the parent lands (`gh pr edit <n> --base main`) before merging. Before deleting a merged branch, verify its head is reachable from the target (`git merge-base --is-ancestor <sha> origin/<target>`); if it fails, the merge landed on the wrong branch — recover from the PR ref instead of deleting.
+- PRs: merge one at a time. Stacked PR: retarget to the real target once the parent lands (`gh pr edit <n> --base main`) before merging.
+- Before deleting a merged branch, prove its work is on the target: the PR is `MERGED` and `git diff <pr-head> origin/<target> -- <the PR's paths>` is empty. Take `<pr-head>` from `gh pr view <n> --json headRefOid` (`git fetch origin pull/<n>/head` if it is not local), never from the local branch, which can be stale after a rebase. A squash merge, the default here, is never an ancestor of the target, so `merge-base --is-ancestor` only proves a merge commit. If the proof fails, the merge landed on the wrong branch — recover from the PR ref instead of deleting.
 - Trailer for the model that wrote the change:
   - Claude: `Co-Authored-By: Claude <noreply@anthropic.com>`
   - GLM: `Co-Authored-By: GLM <zai-org@users.noreply.github.com>`
@@ -55,7 +56,7 @@ Unsure? Read more code, then ask with short options.
 - After merge, clean up:
   - `git -C .worktrees/<branch> status --short --ignored`: trash anything beyond build output and dependencies (e.g. `.env`, local data). `git worktree remove` deletes ignored files permanently.
   - `git worktree remove .worktrees/<branch>`. It refuses on uncommitted work or submodules; ask before `--force`.
-  - `git branch -d <branch>`. After a squash merge it refuses even though the work landed: if `gh pr view <branch> --json state,headRefOid` shows `MERGED` and `headRefOid` equals `git rev-parse <branch>`, use `-D`; otherwise ask.
+  - `git branch -D <branch>`, once the merged-branch proof above holds. `-d` refuses after a squash merge even though the work landed.
 - HTTPS remotes.
 
 ## GitHub
