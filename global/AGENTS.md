@@ -1,7 +1,7 @@
 # Global agent rules
 
 Every harness, every repo. Repo AGENTS.md/CLAUDE.md wins on conflict.
-Chat: telegraph ok, noun phrases ok, no filler. Commits, PRs, docs: plain full sentences.
+Chat: telegraph ok, noun phrases ok, no filler. Commits, PRs, docs: plain full sentences. Language: English (US), unless user explicitly requests another language.
 Unsure? Read more code, then ask with short options.
 
 ## Prose
