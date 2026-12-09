@@ -4,7 +4,7 @@ license: Apache-2.0
 compatibility: "Requires python3 (urllib only, no dependencies) and network access to the Plausible CE stack's ClickHouse HTTP port (default 8123). Read-only: the skill never inserts, deletes, or mutates analytics data."
 metadata:
   author: shrwnsan
-  version: "1.1.0"
+  version: "1.2.0"
 description: "Operate and debug self-hosted Plausible Community Edition: verify tracking is landing, break down traffic sources and referrers via ClickHouse, check ingestion health, diagnose dashboard/script reachability, and debug goal custom properties. Use when the user mentions Plausible,CE,self-hosted analytics, missing events, referrer attribution, events_v2 queries, goal properties, or custom properties."
 ---
 
@@ -31,12 +31,14 @@ python3 scripts/plausible.py health                          # tables + row coun
 python3 scripts/plausible.py referrers --hostname SITE       # source breakdown
 python3 scripts/plausible.py daily --hostname SITE --days 7  # views/sessions per day
 python3 scripts/plausible.py recent --hostname SITE --limit 8  # latest pageviews
-python3 scripts/plausible.py verify --hostname SITE          # live-visit landing check
+python3 scripts/plausible.py verify --hostname SITE --minutes 5  # landing check in that window
 python3 scripts/plausible.py raw "SELECT ..."                # escape hatch (SELECT only)
 ```
 
 All subcommands accept `--url`, `--db` (default `plausible_events_db`), and
 `--format` (`PrettyCompactNoEscapes` default; anything ClickHouse accepts).
+`--db` goes to ClickHouse as a header on every query, so `raw` can use
+unqualified table names.
 
 ## Finding the ClickHouse endpoint
 
@@ -47,7 +49,10 @@ Three common layouts, in discovery order:
    the host): `ip -br addr` for `br-*` bridges, then probe `:8123` on
    `172.xx.0.2..7`. Cross-check `docker ps` when the socket is reachable.
 3. **From compose config** — the `CLICKHOUSE_URL` env of the `plausible`
-   service names the in-network host:port/db directly.
+   service names the in-network host:port/db directly. That address resolves
+   only inside the Docker network. From the host, keep the port, use the
+   ClickHouse container's IP, and leave off the database path:
+   `--url http://172.xx.0.y:8123`.
 
 `health` returning an empty `events` table but a populated `events_v2` is the
 v3 signature — not a failure. See quirks.
@@ -55,11 +60,14 @@ v3 signature — not a failure. See quirks.
 ## Verifying tracking works (the tail test)
 
 The only honest check is a real round trip: load the target site once, then
-immediately run `verify --hostname SITE` (it reads pageviews from the last 5
-minutes). Browser -> script -> ingest -> ClickHouse in one step. A visit that
-shows in neither the dashboard nor ClickHouse means the tracking script is not
-loading or firing; a ClickHouse row with an empty dashboard means dashboard
-reachability, not ingestion, is broken.
+immediately run `verify --hostname SITE`. Browser -> script -> ingest ->
+ClickHouse in one step. A visit that shows in neither the dashboard nor
+ClickHouse means the tracking script is not loading or firing; a ClickHouse
+row with an empty dashboard means dashboard reachability, not ingestion, is
+broken.
+
+`verify` looks back 5 minutes. For an older event pass `--minutes N`. A FAIL
+for an event that is older than the window is the window, not ingestion.
 
 ## Diagnosing missing data
 

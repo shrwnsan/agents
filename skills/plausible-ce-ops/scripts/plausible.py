@@ -11,7 +11,9 @@ Subcommands:
   referrers --hostname SITE         source breakdown (all time)
   daily --hostname SITE [--days N]  views/sessions per day
   recent --hostname SITE [--limit N]  latest pageviews
-  verify --hostname SITE            exit 0 if a pageview landed in the last 5 min
+  verify --hostname SITE [--minutes N]
+                                    exit 0 if a pageview landed in the last N
+                                    minutes (default 5)
   raw "SELECT ..."                  read-only escape hatch
 """
 
@@ -25,7 +27,8 @@ WRITE_TOKENS = ("INSERT", "ALTER", "DROP", "TRUNCATE", "DELETE", "CREATE",
                 "GRANT", "REVOKE", "OPTIMIZE", "SYSTEM", "KILL", "SET",
                 "RENAME", "ATTACH", "DETACH", "UNDROP")
 
-DB = "plausible_events_db"
+DEFAULT_DB = "plausible_events_db"
+DB = DEFAULT_DB   # active database, set from --db in main(); the default stays put
 FMT = "PrettyCompactNoEscapes"
 URL = "http://127.0.0.1:8123"
 TIMEOUT = 30
@@ -39,6 +42,9 @@ def ch_query(sql: str) -> str:
         req.add_header("X-ClickHouse-User", user)
     if password:
         req.add_header("X-ClickHouse-Key", password)
+    # Sent on every query, so `raw` resolves unqualified table names the
+    # same way the built-in subcommands do.
+    req.add_header("X-ClickHouse-Database", DB)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             return resp.read().decode("utf-8", "replace")
@@ -94,19 +100,29 @@ def cmd_recent(a):
 
 
 def cmd_verify(a):
+    minutes = int(a.minutes)
     sql = (f"SELECT count() AS hits FROM {DB}.events_v2 "
            f"WHERE hostname = '{esc(a.hostname)}' AND name = 'pageview' "
-           f"AND timestamp >= now() - INTERVAL 5 MINUTE FORMAT TSV")
+           f"AND timestamp >= now() - INTERVAL {minutes} MINUTE FORMAT TSV")
     out = ch_query(sql).strip()
     hits = int(out) if out else 0
     if hits:
         print(f"OK: {hits} pageview(s) landed for {a.hostname} in the "
-              f"last 5 minutes.")
+              f"last {minutes} minutes.")
     else:
-        sys.exit(f"FAIL: no pageviews for {a.hostname} in the last 5 "
-                 "minutes. Load the site once and retry; if still empty, "
-                 "check the tracking script tag and the plausible "
-                 "container logs.")
+        sys.exit(f"FAIL: no pageviews for {a.hostname} in the last "
+                 f"{minutes} minutes. An event older than that is outside "
+                 "the window, not missing: rerun with a larger --minutes. "
+                 "If it should be newer, load the site once and retry; if "
+                 "still empty, check the tracking script tag and the "
+                 "plausible container logs.")
+
+
+def positive_int(value):
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be a positive number of minutes")
+    return number
 
 
 def cmd_raw(a):
@@ -123,7 +139,7 @@ def main():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", default=os.environ.get("PLAUSIBLE_CH_URL", URL),
                    help="ClickHouse HTTP endpoint (env PLAUSIBLE_CH_URL)")
-    p.add_argument("--db", default=os.environ.get("PLAUSIBLE_CH_DB", DB))
+    p.add_argument("--db", default=os.environ.get("PLAUSIBLE_CH_DB", DEFAULT_DB))
     p.add_argument("--format", default=FMT)
     p.add_argument("--timeout", type=int, default=TIMEOUT)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -138,6 +154,9 @@ def main():
         s.set_defaults(fn=fn)
     sub.choices["daily"].add_argument("--days", type=int, default=7)
     sub.choices["recent"].add_argument("--limit", type=int, default=8)
+    sub.choices["verify"].add_argument(
+        "--minutes", type=positive_int, default=5, metavar="N",
+        help="how far back to look (default 5)")
 
     s = sub.add_parser("raw", help="read-only SELECT/WITH passthrough")
     s.add_argument("sql")
