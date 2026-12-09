@@ -3,7 +3,7 @@ name: live-system-forensics
 license: Apache-2.0
 description: Perform live forensic analysis on Unix systems to detect malware and suspicious activity. Analyzes running processes, network connections, startup persistence (systemd, LaunchAgents, cron), recent files, and IDE extensions. Use when user asks to check for malware, investigate suspicious activity, audit system security, or analyze unknown applications like AI IDEs.
 metadata:
-  version: "1.3.1"
+  version: "1.3.2"
 ---
 
 # Live System Forensics
@@ -23,7 +23,7 @@ metadata:
 
 **Deep-dive references** (load only when needed):
 - `reference/PROCESSES.md` — process triage, codesign verification, hidden-process detection
-- `reference/NETWORK.md` — connection analysis, `ss`/`/proc` fallbacks for systems without `lsof`
+- `reference/NETWORK.md` — connection analysis, `ss`/`/proc` fallbacks for systems without `lsof`, and verifying public reachability (the Docker DNAT trap, external vantage, changing exposure safely)
 - `reference/TAILSCALE.md` — tailnet node hygiene (key expiry, exit-node adverts, lock, stale peers) and the empirical cross-node ACL matrix
 - `reference/PERSISTENCE.md` — full persistence matrix per platform (launchd, systemd, cron, XDG, ld.so.preload, shell rc)
 - `reference/SYSTEMD.md` — systemd unit forensics detail
@@ -96,6 +96,8 @@ See `reference/NETWORK.md` for `/proc/net/tcp` parsing on minimal containers.
 **Focus:** map every connection and listener to a known process. Investigate any listener or outbound connection whose owning process you can't explain.
 
 **Listener rule (non-negotiable):** every listening socket must be *named in the report* — port, owning process, and why it's listening. An unexplained listener is never omitted or summarized away; if the owner can't be determined, escalate it as a finding. (A backdoor's listener is easy to lose inside a long connection dump — name each one explicitly.)
+
+**Reachability is not the same as listening.** A bind address and the INPUT chain are local facts, and a Docker-published port bypasses INPUT. Before calling a port public or private, read the "Verifying Public Reachability" section of `reference/NETWORK.md` and confirm from an external vantage.
 
 **Tailnet hosts:** if the host has a `tailscale0` interface, also run `reference/TAILSCALE.md` — node hygiene, and an empirical check of which peers can actually reach it.
 

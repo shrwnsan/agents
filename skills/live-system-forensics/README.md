@@ -5,7 +5,7 @@ Perform live forensic analysis on Unix systems to detect malware and suspicious 
 ## Features
 
 - **Process Analysis**: Identify running processes and detect anomalies
-- **Network Inspection**: Analyze active network connections
+- **Network Inspection**: Analyze active network connections, verify public reachability (Docker DNAT, external vantage), tailnet hygiene
 - **Persistence Detection**: Audit startup items (systemd, LaunchAgents, cron)
 - **Recent Activity**: Find recently modified files and scripts
 - **IDE Extension Audit**: Examine AI IDE extensions (Antigravity, Cursor, etc.)
