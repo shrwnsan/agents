@@ -3,7 +3,7 @@ name: cleaning-disk-storage
 license: Apache-2.0
 description: Scan for and safely remove temporary files, cache directories, and build artifacts to free disk space. Use when user asks to clean up disk, free storage, remove temp files, mentions running out of space, or needs system maintenance. Includes detection of AI agent temp directories (.gemini-clipboard, antigravity scratch).
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Cleaning Disk Storage
@@ -14,6 +14,28 @@ metadata:
 2. Confirm with user before deletion
 3. Use `trash` command (not `rm -rf`) for safe removal. **Dotfile rules:** the trash CLI cannot reliably move bare dot-named files to the Trash (observed: deleted outright, not recoverable), and trashing **any** sibling deletes the parent's `.DS_Store` as a silent side effect (exit 0). So for dot-named files (e.g. `.DS_Store`; `.env*` never anyway): stage them into a non-dot-named directory and trash that, or delete via Finder — `osascript -e 'tell application "Finder" to delete POSIX file "<path>"'` prints the `.Trash` destination, making recovery self-verifying. Stage or Finder-delete dotfiles **before** any other trash call in the same parent directory
 4. Provide summary with space freed and regeneration instructions
+
+## Agent harness data — must double-confirm
+
+Agent harness directories (`~/.claude/projects`, `~/.factory/{logs,sessions}`,
+`~/.gemini/history`, `~/.codex/sessions`, `~/.cursor`, similar per-harness dirs)
+often mix regenerable caches with **irreplaceable data**: session transcripts,
+chat history, agent memory, and logs useful for forensics on past runs. These
+are NOT regenerable and a generic "AI agent caches — safe to delete" framing is
+wrong for them.
+
+Rules:
+1. Classify before proposing: separate each harness dir into cache/temp vs.
+   transcripts/history/memory/logs. Never lump them into one cleanup bucket.
+   Transcripts, history, sessions, and memory are **exclude by default**.
+2. Harness logs (e.g. rotated `*.log.YYYY-MM-DD`) are usually append-only
+   diagnostics and safe per-file, but deleting them destroys forensic history.
+   Propose only files older than ~14 days; say explicitly that past-run
+   debugging evidence will be lost.
+3. Must double-confirm: even if the user's cleanup approval already covers the
+   category, present a separate confirmation naming the exact harness, what is
+   lost and that it cannot be regenerated, and only proceed after the user
+   re-affirms knowing that. One extra confirm per harness directory, not per file.
 
 ## Purpose
 
