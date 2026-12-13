@@ -470,6 +470,24 @@ def check_remaining(root, mapping, order, findings):
         ))
 
 
+def check_description_style(fm_lines, findings):
+    """agentskills.io wants description as a single-line YAML scalar. Block
+    scalars (`>` / `|`) fold to one string in most parsers, but field
+    reports show some agents truncate or misparse the multi-line form, so
+    flag the style (WARN: valid YAML, non-conformant style)."""
+    for raw in fm_lines:
+        m = re.match(r"^description:[ \t]*([>|][\w+-]*)?[ \t]*$", raw)
+        if m:
+            if m.group(1):
+                findings.append((
+                    "WARN",
+                    "description is a block scalar ('{}'); the agentskills.io spec "
+                    "and field reports favor a single-line quoted scalar -- some "
+                    "agents truncate or misparse the folded form".format(m.group(1)),
+                ))
+            return
+
+
 def run(skill_dir, findings):
     md = os.path.join(skill_dir, "SKILL.md")
     if not os.path.isfile(md):
@@ -495,6 +513,7 @@ def run(skill_dir, findings):
         findings.append(("FAIL", "required key 'description' is missing"))
         return
 
+    check_description_style(fm_lines, findings)
     check_name(skill_dir, mapping, findings)
     check_description(skill_dir, mapping, findings)
     check_remaining(skill_dir, mapping, order, findings)

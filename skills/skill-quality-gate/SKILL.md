@@ -3,7 +3,7 @@ name: skill-quality-gate
 license: Apache-2.0
 description: Use when a skill directory is about to be published or shipped to an agent-skills hub, when an existing skill has just been edited, or when asked to check whether a SKILL.md package is ready to publish.
 metadata:
-  version: "1.1.3"
+  version: "1.1.4"
 ---
 
 # Skill Quality Gate
