@@ -97,6 +97,8 @@ also gets full strictness — the safe default.
 
 The most-missed check in baseline testing: a frontmatter whose description restates the body's workflow ("It reads the CSV, detects the delimiter, normalizes headers…"). Agents route on the description INSTEAD of reading the body — the workflow summary becomes a shortcut that skips the skill. Description = triggering conditions only ("Use when…"). If it narrates steps, rewrite before publish.
 
+Style: the agentskills.io spec wants `description` as a **single-line quoted scalar**. Block scalars (`description: >`) fold to one string in most parsers, but some agents truncate or misparse the multi-line form — the frontmatter check WARNs on them.
+
 ## Out of scope
 
 Code-robustness nits — missing `encoding=`, `seek(0)` on FIFOs, cwd-relative usage paths, error-handling style, BSD-vs-GNU flags. That is code review, not pre-flight; record as observations at most. A gate that fails nits gets skipped, and a skipped gate protects nothing.
