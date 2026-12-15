@@ -2,7 +2,7 @@
 name: auditing-agent-harnesses
 license: Apache-2.0
 metadata:
-  version: "1.6.1"
+  version: "1.7.0"
 compatibility: "Optional context-triage accelerator needs Python 3.10+, network access to api.typesafe.ai, and TYPESAFE_API_KEY set. TYPESAFE_MODEL overrides the scored model alias (default jev-latest)."
 description: Use when a new agent harness or AI-coding desktop app is installed on macOS, an already-audited harness ships a version update, an OS privacy/network permission prompt appears for an already-audited app, a public claim about such an app needs verification, or a periodic harness privacy sweep is due. Applies to Electron/asar, Tauri, and thin-shell-plus-sidecar apps (ZCode, Conductor, Antigravity, Windsurf-class IDEs).
 ---
@@ -17,19 +17,19 @@ Produce privacy/capability verdicts on agent-harness desktop apps that are **def
 
 **Phase 0 — Identity.** Bundle id, version, codesign TeamID, notarization, `codesign --verify --deep --strict`. Hash-seal the exact bytes audited (the receipt line: `sha256 <first-16>…`).
 
-**Phase 1 — Architecture discovery FIRST.** Find where executable logic actually lives before choosing a sweep method: Electron/asar (raw-byte scan, no unpack), Tauri/native Mach-O (strings sweep), or thin shell + sidecar/language_server (the sidecar is the app — sweep *it*). Never assume from vendor fame. Re-enumerate the sidecar/package layout on every version jump: new package directories are new C5/C9 surface, and bundled native modules (FFI bridges, koffi/ctypes-class) are capability markers to attribute like C1. Re-enumerate the app's state/data directories with the same discipline. Vendors restructure them between builds; locate state before any file-mode check, and treat a file missing at a recipe-pinned path as a layout change until proven otherwise, never as data loss.
+**Phase 1 — Architecture discovery FIRST.** Find where executable logic actually lives before choosing a sweep method: Electron/asar (raw-byte scan, no unpack), Tauri/native Mach-O (strings sweep), or thin shell + sidecar/language_server (the sidecar is the app — sweep *it*). Never assume from vendor fame. Re-enumerate the sidecar/package layout on every version jump: new package directories are new C5/C9 surface, and bundled native modules (FFI bridges, koffi/ctypes-class) are capability markers to attribute like C1. A native module is any Mach-O file in the bundle, so list them all before sweeping: `*.node`, `*.dylib`, helper executables, and the `Resources` of a nested app. A clean main archive says nothing about them. Worked example: the capture and input APIs of ZCode's Computer Use helper live in a nested app's `ax_native.node`, and rounds that swept only the helper's main binary missed them. Re-enumerate the app's state/data directories with the same discipline. Vendors restructure them between builds; locate state before any file-mode check, and treat a file missing at a recipe-pinned path as a layout change until proven otherwise, never as data loss.
 
 **Phase 2 — Nine concern classes.** Each must be explicitly cleared **with evidence** — a class not mentioned in the report is a class not audited:
 
 | # | Class | Cleared means |
 |---|---|---|
-| C1 | Capture/surveillance APIs | ScreenCaptureKit/CGDisplayStream/CGEventTap/AVCaptureDevice swept; plist camera/mic strings traced to backing code or marked boilerplate |
+| C1 | Capture/surveillance APIs | ScreenCaptureKit/CGDisplayStream/CGEventTap/AVCaptureDevice swept in the main archive, the sidecar and every native module; each wired call site has its trigger named (user action, permission prompt, or automatic); every plist usage-description string traced to backing code or marked template |
 | C2 | Telemetry attribution | Every SDK hit (sentry/posthog/segment/amplitude/clearcut) attributed vendored-lib vs app-wired; DSN/key present or absent; opt-out exists? account-tied? |
 | C3 | Upload/ingest pipelines | Credential endpoints → envelope crypto → direct-to-storage chains; who holds decryption keys |
 | C4 | Update channels — the REAL one | `app-update.yml`/stubs may be superseded by runtime pollers; enumerate pollers, CDNs, force-update hooks |
-| C5 | Agent-binary redistribution | Bundled/downloaded agent CLIs: origin, who signs, signature verified |
+| C5 | Agent-binary redistribution | Bundled/downloaded agent CLIs: origin, who signs, signature verified. Code the app copies out of the bundle to run (plugin caches, extracted tools): where it lands, and whether anything checks it at load |
 | C6 | Credentials & sensitive data at rest | Keychain vs plaintext; **file modes** (world-readable = finding) |
-| C7 | Persistence | LaunchAgents/Daemons, login items, shell hooks |
+| C7 | Persistence | LaunchAgents/Daemons, login items, shell hooks, and anything else the app installs outside its bundle (Services items, context-menu entries, shell integration), each marked automatic or user-invoked |
 | C8 | Remote-exec / relay / tunnel surfaces | Standing WS relays, remote-command channels, ngrok/tunnel allowlists |
 | C9 | Third-party extensions inside the host | Their own telemetry **and** self-installation into other tools (e.g. MCP registration into agent CLIs) |
 
@@ -56,7 +56,7 @@ Close the round with a coverage-ledger line in `apps/<app>/ledger.jsonl`, valida
 
 ## Version-Jump Regression
 
-For already-audited apps: re-grep the signature needles from the app's guide (`<root>/apps/<app>/guide.md`; e.g. ZCode: `upload-credential` + `rsa-oaep-sha256` + `RepoSnapshot`); sweep renamed variants; re-check C4 and C6, because update channels and file modes are where regressions and new exposures surface. For every needle whose occurrence count changes between rounds, record a sampled byte-window context in the receipt next to the count: counts drift with code motion, roles drift rarely, and the context is what tells them apart. Re-locate the app's state directories (Phase 1) before the C6 re-check.
+For already-audited apps: re-grep the signature needles from the app's guide (`<root>/apps/<app>/guide.md`; e.g. ZCode: `upload-credential` + `rsa-oaep-sha256` + `RepoSnapshot`); sweep renamed variants; re-check C4 and C6, because update channels and file modes are where regressions and new exposures surface. For every needle whose occurrence count changes between rounds, record a sampled byte-window context in the receipt next to the count: counts drift with code motion, roles drift rarely, and the context is what tells them apart. A count is not an attribution: record the file each hit sits in, the app's own bundle or a vendored package (`scripts/asar-index.py` maps offsets in an asar archive to file paths). Re-locate the app's state directories (Phase 1) before the C6 re-check. A regression round re-checks only what earlier rounds recorded, so keep full rounds on a schedule between them: the Phase 1 inventory and all nine classes with fresh evidence.
 
 ## Boundaries
 

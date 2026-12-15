@@ -1,0 +1,14 @@
+# Provenance
+
+Authored natively for this repo.
+
+- 2026-12-15, version 1.7.0: The contract now asks for an inventory of
+  every native module in a bundle, nested helper apps included; a named
+  trigger for each wired capture call; coverage of code an app copies out
+  of its bundle to run and of anything it installs outside its bundle; and
+  the file path of each needle hit next to its count. `scripts/asar-index.py`
+  maps hits in an asar archive to file paths. Verified: 83 offline tests
+  pass, 32 of them new; the script reproduced the counts and byte offsets
+  of an independent ad hoc pass over a 388 MB production archive; and the
+  skill-quality-gate passed on this directory on 2026-12-16, with its three
+  canaries run behind `sandboxed-run` and its probe refused.
