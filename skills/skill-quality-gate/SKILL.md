@@ -3,7 +3,7 @@ name: skill-quality-gate
 license: Apache-2.0
 description: Use when a skill directory is about to be published or shipped to an agent-skills hub, when an existing skill has just been edited, or when asked to check whether a SKILL.md package is ready to publish.
 metadata:
-  version: "1.1.3"
+  version: "1.1.4"
 ---
 
 # Skill Quality Gate
@@ -96,6 +96,8 @@ also gets full strictness — the safe default.
 ## The description trap
 
 The most-missed check in baseline testing: a frontmatter whose description restates the body's workflow ("It reads the CSV, detects the delimiter, normalizes headers…"). Agents route on the description INSTEAD of reading the body — the workflow summary becomes a shortcut that skips the skill. Description = triggering conditions only ("Use when…"). If it narrates steps, rewrite before publish.
+
+Style: the agentskills.io spec wants `description` as a **single-line quoted scalar**. Block scalars (`description: >`) fold to one string in most parsers, but some agents truncate or misparse the multi-line form — the frontmatter check WARNs on them.
 
 ## Out of scope
 
