@@ -93,12 +93,27 @@ ledger's `round_date` is `YYYY-MM-DD`.
 | `scripts/context-triage.py` | Context-triage harness (probe + baseline + contexts modes) |
 | `scripts/ledger-check.py` | Enum-locks the per-round coverage ledger (Phase 4 artifact) |
 | `scripts/generate-coverage-table.py` | Renders a ledger as the guide's coverage table (build artifact); `--in-place GUIDE.md` splices it into a guide |
-| `scripts/asar-index.py` | Maps hits in an asar archive to the files they sit in, so a count can be split into the app's own code and vendored packages. Example: `python3 scripts/asar-index.py count <app.asar> --first-party out/ --offsets -- <needle>`, with `out/` standing for the app's own bundle. `--help` lists the other commands (index, files, rx, ctx). It opens the archive for reading only |
+| `scripts/asar-index.py` | Read-only archive inventory, file attribution for fixed-string hits, file-scoped regex search, and byte windows |
 | `scripts/tests/` | Offline tests for the harness, the ledger tooling and the asar index. The harness tests run against a loopback mock with a placeholder key (no real key, no network); the index tests build small archives in memory. From the skill directory: `python3 -B -m unittest discover -s scripts/tests` |
 | `assets/corpus.jsonl` | 25 labeled byte-window excerpts (sanitized mirror) |
 | `references/corpus-README.md` | Corpus contents, rules, results, sanitization, threat model |
 | `references/dual-run-prompt-template.md` | Mechanical contract for the unscaffolded dual-run reproducer |
 | `references/baseline-results.json` | Latest pinned baseline receipt (a copy of one run's receipt from the data home) |
+
+To list every hit and its byte offset, with `out/` as the first-party path prefix:
+
+```sh
+python3 scripts/asar-index.py count app.asar --first-party out/ --offsets -- needle
+```
+
+For single-line audit needles, `n` counts non-overlapping raw byte
+matches as the dual-run reproducer does. Use the file rows for
+attribution. A hit in the header or spanning files is `unattributed`,
+not app or vendor code. If multiple files share
+the same payload, each path gets a row, but the offset counts once in
+`n`. The hit is first party if any of those paths matches the prefix.
+Links inside the archive have no separate payload. Without `--offsets`,
+the summary shows up to 12 file paths.
 
 ## Coverage ledger (since 1.4.0)
 
@@ -218,7 +233,7 @@ and `references/baseline-results.json`.
 
 ## Versions
 
-- 1.7.0: the contract closes five gaps that the ZCode audit series exposed, each a mechanism that no earlier round had recorded. Phase 1 inventories every native module in the bundle, nested helper apps included. C1 names the trigger of each wired capture call and traces every plist usage-description string. C5 covers code the app copies out of the bundle to run, and C7 covers anything it installs outside its bundle. Full rounds stay on a schedule between regression rounds. A regression receipt also records the file each hit sits in, and `scripts/asar-index.py` maps hits in an asar archive to file paths.
+- 1.7.0: inventory every native module, including nested helpers, and include those files in public dual-run verification. C1 covers renderer capture, embedded browser permissions, and loose or unpacked code alongside native capture APIs and plist usage descriptions. C5 covers code copied out of the bundle to run. C7 records installation and activation triggers separately. Track when a full round is due and refresh evidence before carrying over a class with expanded scope. `scripts/asar-index.py` separates raw counts from file attribution and can list every hit offset.
 - 1.6.1: `baseline` opens its receipt before scoring, so a destination that cannot be written is refused with a reason and no API call is spent. `generate-coverage-table.py` gains `--in-place`, which splices the table into a guide. The no-key exit and the four Jev `rule` values are documented.
 - 1.6.0: one data home for everything a round writes, in an app-first layout (`apps/<app>/guide.md`, `ledger.jsonl`, `threads.jsonl`, `notes/`, `evidence/`) that honors `XDG_DATA_HOME` and `%LOCALAPPDATA%`. `guide.md` is app-general and never accumulates per-round narrative. `context-triage.py` writes default receipts to `<root>/baseline/` and `<root>/triage/` instead of the working directory.
 - 1.5.0: persistence moves out of `~/.cache` to XDG data home — evidence under `~/.local/share/agent-skills/auditing-agent-harnesses/evidence/<app>/`, plus a harness-neutral open-threads state file (current-state semantics; ledger and receipts stay append-only). Phase 1 now re-enumerates state/data directories on every version jump, and regression receipts require a context sample for every changed needle count.

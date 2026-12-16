@@ -1,46 +1,58 @@
-# Dual-run cross-validation — reproducer prompt template
+# Dual-run cross-validation prompt template
 
-Purpose: reproduce every count, byte offset, and hash from the primary run
-before a verdict goes public. The reproducer is unscaffolded: it gets the
-mechanical commands below and a report format, never attributions, never
-the audit skill, never expected results. Pair one unscaffolded session with
-the primary run; one flash-tier session is the documented pairing.
+Reproduce every file hash, needle count, byte offset, and route extraction
+result from the primary run before a verdict goes public. Pair the primary run
+with an unscaffolded flash-tier session. Give the reproducer the commands and
+report format below. Do not share attributions, the audit skill, or expected
+results.
 
-Fill in before pasting. Single-quote every path and needle so spaces and `$`
-reach the commands unchanged, and leave no needle empty: an empty needle
-matches at every byte.
+Fill in the placeholders before pasting. Single-quote every path and needle
+so the shell preserves spaces and `$`. Use nonempty, single-line needles.
 
-- `<APP_RESOURCES>`: the app Resources directory holding the files to sweep
-- `<PRIMARY_FILE>`: the file the hash seal covers
-- `<SWEEP_FILES>`: `<PRIMARY_FILE>` plus every sidecar script, space-separated,
-  as paths relative to `<APP_RESOURCES>`
-- `<NEEDLES>`: the signature needle list, space-separated, taken from the
-  app's regression recipe in `apps/<app>/guide.md` under the data home
+- `<APP_RESOURCES>`: the app's `Resources` directory, used as the working
+  directory for every command
+- `<PRIMARY_FILE>`: the file used for route extraction, relative to
+  `<APP_RESOURCES>`
+- `<SWEEP_FILES>`: `<PRIMARY_FILE>` and every other file the primary sweep relied
+  on, listed once each and separated by spaces. Include nested native modules
+  and loose or unpacked executable code. Use paths relative to `<APP_RESOURCES>`,
+  such as `../Frameworks/Helper.app/Contents/Resources/addon.node` for a file
+  outside `Resources`.
+- `<NEEDLES>`: the literal needles used in the primary sweep, separated by
+  spaces. For a regression round, this includes the signature needles from
+  the app's recipe in `apps/<app>/guide.md` under the data home.
 
 ---
 
-You are reproducing mechanical grep counts on binary files. Run the commands
-exactly as given, in order, and report outputs verbatim. Do not read any
-documentation, do not draw conclusions, do not commit anything, do not write
-files. Work read-only.
+Run the commands exactly as given, in order, and report their output verbatim.
+Do not read documentation or draw conclusions. Work read-only. Do not commit
+anything or write files.
 
-All commands run from `<APP_RESOURCES>`. Use `rg`, never plain `grep`, which
-times out on bundles this size. Count positions, not lines. In either tool,
-`-c` counts matching lines, and a minified bundle can hold several matches
-on one line. Every `rg` call carries `--no-config`, so a personal ripgrep
-config, such as one that sets `--smart-case`, cannot change the counts.
+Use `<APP_RESOURCES>` as the working directory for every command. Use `rg`
+instead of plain `grep`, which can time out on bundles this size. Needle
+searches are fixed-string and case-sensitive. Count positions, not lines.
+The `-c` flag counts matching lines, and a minified bundle can hold several
+matches on one line. Every `rg` call uses `--no-config` so personal settings
+such as `--smart-case` cannot change the results.
+Use `--encoding none` on file searches so a byte-order mark does not change
+the offsets.
 
-1. Sweep files and hash seal. A sweep file that is missing or unreadable
-   prints a MISSING line:
+1. Hash every sweep file. If a file is missing or unreadable, print a
+   `MISSING` line instead:
 
-       for f in <SWEEP_FILES>; do [ -f "$f" ] && [ -r "$f" ] || echo "MISSING $f"; done
-       shasum -a 256 <PRIMARY_FILE>
+       for f in <SWEEP_FILES>; do
+         if [ -f "$f" ] && [ -r "$f" ]; then
+           shasum -a 256 -- "$f"
+         else
+           printf 'MISSING %s\n' "$f"
+         fi
+       done
 
 2. Needle counts, one line per needle and file:
 
        for s in <NEEDLES>; do for f in <SWEEP_FILES>; do
          printf "%-22s %-16s %s\n" "$s" "$f" \
-           "$(rg --no-config -a -o -F -- "$s" "$f" | wc -l | tr -d ' ')"
+           "$(rg --no-config --encoding none -a -o -F -- "$s" "$f" | wc -l | tr -d ' ')"
        done; done
 
 3. Byte offsets, one line per position, for every needle in every file. A
@@ -48,14 +60,14 @@ config, such as one that sets `--smart-case`, cannot change the counts.
    this output:
 
        for s in <NEEDLES>; do for f in <SWEEP_FILES>; do
-         rg --no-config -a -b -o -F -- "$s" "$f" |
+         rg --no-config --encoding none -a -b -o -F -- "$s" "$f" |
            while IFS= read -r o; do printf '%s:%s@%s\n' "$f" "$s" "$o"; done
        done; done
 
 4. Route extraction, count and filtered:
 
-       rg --no-config -a -o "/api/v[0-9]/[a-zA-Z0-9/_-]+" <PRIMARY_FILE> | sort -u | wc -l | tr -d ' '
-       rg --no-config -a -o "/api/v[0-9]/[a-zA-Z0-9/_-]+" <PRIMARY_FILE> | sort -u | rg --no-config -i "upload|ingest|snapshot" || echo "no matching routes"
+       rg --no-config --encoding none -a -o -- "/api/v[0-9]/[a-zA-Z0-9/_-]+" <PRIMARY_FILE> | sort -u | wc -l | tr -d ' '
+       rg --no-config --encoding none -a -o -- "/api/v[0-9]/[a-zA-Z0-9/_-]+" <PRIMARY_FILE> | sort -u | rg --no-config -i "upload|ingest|snapshot" || echo "no matching routes"
 
 Report format: every line steps 1 to 4 print, verbatim and in step order.
 If a command errors, report the error text verbatim and continue with the
@@ -63,10 +75,12 @@ rest. Do not commit anything, do not write files.
 
 ---
 
-Acceptance: every count, every offset, and the hash match the primary run.
-Any divergence blocks the public verdict until explained, and so does a
-MISSING line or an error. Within the reproducer's output, the offset lines
-for each needle and file must also equal that pair's step-2 count; a
-mismatch means a command was altered or its output was cut short. The
-reproducer's own mechanical observations are welcome. Its conclusions are
-not, because attribution stays with the primary run.
+Accept the reproduction only if all file hashes, needle counts, offsets, and
+route results match the primary run. Any divergence, `MISSING` line, or error
+blocks the public verdict until explained. For an asar archive, compare the
+raw count and unique raw offsets for each needle. Include unattributed offsets
+and count each shared payload offset only once. For each needle and sweep
+file, the number of offset lines in step 3 must also equal the count in step 2.
+A mismatch can mean a command was altered or its output was cut short.
+The reproducer can report mechanical observations. Attribution stays with
+the primary run.

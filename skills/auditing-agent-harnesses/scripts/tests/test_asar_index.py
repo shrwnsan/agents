@@ -46,7 +46,11 @@ def build_asar(files, unpacked=()):
         node = tree
         for part in path.split("/")[:-1]:
             node = node.setdefault(part, {"files": {}})["files"]
-        node[path.split("/")[-1]] = {"size": "4096", "unpacked": True}
+        node[path.split("/")[-1]] = {"size": 4096, "unpacked": True}
+    return pack_asar(tree, data)
+
+
+def pack_asar(tree, data=b""):
     # Layout: [4][header_size][payload_size][json_length] then the JSON,
     # padded to four bytes, then the file contents.
     header = json.dumps({"files": tree}).encode()
@@ -58,7 +62,7 @@ def build_asar(files, unpacked=()):
 def run(*args):
     return subprocess.run(
         [sys.executable, str(INDEX), *[str(a) for a in args]],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=5,
     )
 
 
@@ -68,10 +72,8 @@ class AsarCase(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.dir = Path(self._tmp.name)
         self.blob = build_asar(FILES)
-        self.asar = self.dir / "app.asar"
-        self.asar.write_bytes(self.blob)
-        self.plain = self.dir / "sidecar.cjs"
-        self.plain.write_bytes(b"alpha needle beta\nneedle")
+        self.asar = self.write("app.asar", self.blob)
+        self.plain = self.write("sidecar.cjs", b"alpha needle beta\nneedle")
 
     def write(self, name, blob):
         path = self.dir / name
@@ -116,6 +118,17 @@ class IndexTests(AsarCase):
         self.assertIn("1\t-\t<unpacked", out)
         self.assertNotIn("addon.node", out)
         self.assertNotIn("out/native", out)
+
+    def test_index_does_not_count_internal_links_as_unpacked(self):
+        blob = pack_asar({
+            "main.js": {"size": 3, "offset": "0"},
+            "alias.js": {"link": "main.js"},
+            "loose.js": {"size": 7, "unpacked": True},
+        }, b"abc")
+        out = self.ok("index", self.write("link.asar", blob))
+        self.assertIn("1\t3\tmain.js", out)
+        self.assertIn("1\t-\t<unpacked", out)
+        self.assertNotIn("2\t-\t<unpacked", out)
 
     def test_index_rejects_a_depth_below_one(self):
         self.fails("index", self.asar, "--depth", 0)
@@ -176,6 +189,65 @@ class CountTests(AsarCase):
         out = self.ok("count", asar, "needle")
         self.assertIn("n=15", out)
         self.assertIn("+3 more paths", out)
+
+    def test_offsets_list_every_hit_when_the_summary_would_be_capped(self):
+        files = {f"lib{i}/x.js": b"needle" for i in range(15)}
+        blob = build_asar(files)
+        asar = self.write("many.asar", blob)
+        out = self.ok("count", asar, "--offsets", "needle")
+        start = len(blob) - 15 * len(b"needle")
+        rows = [f"  1\t{path}\t@{start + i * len(b'needle')}" for i, path in enumerate(files)]
+        self.assertEqual(out.splitlines(), ["needle\tneedle\tn=15", *rows])
+
+    def test_cross_file_hits_keep_the_raw_count_without_file_attribution(self):
+        blob = build_asar({"out/first.js": b"nee", "lib/second.js": b"dle", "out/actual.js": b"needle"})
+        asar = self.write("cross-file.asar", blob)
+        out = self.ok("count", asar, "--first-party", "out", "--offsets",
+                      "--context", 3, "--max-contexts", 1, "needle")
+        first = len(blob) - 2 * len(b"needle")
+        self.assertIn("needle\tneedle\tn=2\tfirst-party=1\tother=0\tunattributed=1", out)
+        self.assertIn(f"  1\t<unattributed>\t@{first}", out)
+        self.assertIn(f"  1\tout/actual.js\t@{first + len(b'needle')}", out)
+        self.assertIn(f"--- needle needle @ {first} <unattributed>", out)
+        self.assertNotIn("out/first.js", out)
+
+    def test_archive_header_hits_do_not_match_any_first_party_prefix(self):
+        asar = self.write("header-hit.asar", build_asar({"needle.js": b"none"}))
+        out = self.ok("count", asar, "--first-party", "", "needle")
+        self.assertIn("needle\tneedle\tn=1\tfirst-party=0\tother=0\tunattributed=1", out)
+        self.assertIn("  1\t<unattributed>", out)
+
+    def test_empty_member_does_not_hide_the_next_files_first_byte(self):
+        asar = self.write("empty-member.asar", build_asar({"out/empty.js": b"", "out/main.js": b"needle"}))
+        out = self.ok("count", asar, "--first-party", "out", "needle")
+        self.assertIn("needle\tneedle\tn=1\tfirst-party=1\tother=0", out)
+        self.assertIn("  1\tout/main.js", out)
+
+    def test_deduplicated_payload_lists_both_paths_and_counts_the_offset_once(self):
+        blob = pack_asar({
+            "out": {"files": {"main.js": {"size": 6, "offset": "0"}}},
+            "lib": {"files": {"copy.js": {"size": 6, "offset": "0"}}},
+        }, b"needle")
+        asar = self.write("deduplicated.asar", blob)
+        out = self.ok("count", asar, "--first-party", "out/", "--offsets", "needle")
+        start = len(blob) - len(b"needle")
+        self.assertIn("needle\tneedle\tn=1\tfirst-party=1\tother=0", out)
+        self.assertIn(f"  1\tout/main.js\t@{start}", out)
+        self.assertIn(f"  1\tlib/copy.js\t@{start}", out)
+
+    def test_fixed_string_offsets_do_not_overlap(self):
+        target = self.write("overlap.txt", b"aaaaa")
+        out = self.ok("count", target, "--plain", "--offsets", "aa")
+        self.assertEqual(out.splitlines(), ["needle\taa\tn=2", "  2\toverlap.txt\t@0 @2"])
+
+    def test_long_offset_row_is_complete(self):
+        target = self.write("many-hits.txt", b"aa" * 4098)
+        lines = self.ok("count", target, "--plain", "--offsets", "aa").splitlines()
+        self.assertEqual(lines[0], "needle\taa\tn=4098")
+        self.assertEqual(lines[1].split("\t")[-1].split(), [f"@{i * 2}" for i in range(4098)])
+
+    def test_empty_needle_is_refused(self):
+        self.fails("count", self.plain, "--plain", "", contains="needle")
 
     def test_plain_file_counts_without_an_archive(self):
         out = self.ok("count", self.plain, "--plain", "needle")
@@ -241,6 +313,28 @@ class RegexTests(AsarCase):
     def test_bad_regular_expression_is_refused(self):
         self.fails("rx", self.asar, "out", "(", contains="regular expression")
 
+    def test_start_and_end_anchors_apply_to_each_member(self):
+        asar = self.write("anchored.asar", build_asar({"lib/one.js": b"x", "out/two.js": b"needle"}))
+        out = self.ok("rx", asar, "out", r"\Aneedle\Z")
+        self.assertEqual(out.splitlines(), ["1 distinct matches under out", "1\tneedle\tout/two.js x1"])
+
+    def test_regex_does_not_look_into_the_previous_member(self):
+        asar = self.write("lookbehind.asar", build_asar({"lib/one.js": b"prefix", "out/two.js": b"needle"}))
+        out = self.ok("rx", asar, "out", r"(?<=prefix)needle")
+        self.assertEqual(out.splitlines(), ["0 distinct matches under out"])
+
+    def test_regex_respects_prefix_for_shared_payload(self):
+        blob = pack_asar({
+            "out": {"files": {"main.js": {"size": 6, "offset": "0"}}},
+            "lib": {"files": {"copy.js": {"size": 6, "offset": "0"}}},
+        }, b"needle")
+        asar = self.write("shared.asar", blob)
+        self.assertIn("2\tneedle\tlib/copy.js x1, out/main.js x1", self.ok("rx", asar, "", r"\Aneedle"))
+        self.assertIn("1\tneedle\tout/main.js x1", self.ok("rx", asar, "out", r"\Aneedle"))
+
+    def test_context_dependent_empty_regex_match_is_refused(self):
+        self.fails("rx", self.asar, "out", r"(?=needle)", contains="empty string")
+
 
 class MalformedArchiveTests(AsarCase):
     def test_file_shorter_than_a_header_is_refused(self):
@@ -261,6 +355,49 @@ class MalformedArchiveTests(AsarCase):
     def test_header_length_that_overruns_the_file_is_refused(self):
         blob = struct.pack("<4I", 4, 10_000, 12, 8) + b"{}"
         self.fails("index", self.write("overrun.asar", blob), contains="header length")
+
+    def test_header_end_is_checked_even_when_all_files_are_unpacked(self):
+        blob = build_asar({}, unpacked=["loose.js"])
+        blob = blob[:4] + struct.pack("<I", len(blob) + 4) + blob[8:]
+        self.fails("index", self.write("bad-length.asar", blob), contains="header length")
+
+    def test_invalid_member_sizes_are_refused(self):
+        for size in (-1, 1.5, True, "1"):
+            with self.subTest(size=size):
+                blob = pack_asar({"main.js": {"size": size, "offset": "0"}}, b"ab")
+                self.fails("index", self.write("bad-size.asar", blob), contains="malformed")
+
+    def test_offset_must_be_an_ascii_decimal_string(self):
+        for offset in (0, "٠"):
+            with self.subTest(offset=offset):
+                blob = pack_asar({"main.js": {"size": 1, "offset": offset}}, b"a")
+                self.fails("index", self.write("bad-offset.asar", blob), contains="malformed")
+
+    def test_in_bounds_pickle_length_mismatch_is_refused(self):
+        blob = build_asar({"main.js": b"a"})
+        payload_size = struct.unpack_from("<I", blob, 8)[0]
+        for field, value in [(8, payload_size - 4), (4, payload_size + 8)]:
+            with self.subTest(field=field):
+                modified = bytearray(blob + b"\0" * 4)
+                struct.pack_into("<I", modified, field, value)
+                self.fails("index", self.write("bad-pickle.asar", modified), contains="header length")
+
+    def test_unpacked_file_requires_size_but_unpacked_link_does_not(self):
+        missing_size = pack_asar({"loose.js": {"unpacked": True}})
+        self.fails("index", self.write("bad-unpacked.asar", missing_size), contains="malformed")
+        link = pack_asar({"loose-link.js": {"link": "loose.js", "unpacked": True}})
+        self.assertIn("1\t-\t<unpacked", self.ok("index", self.write("unpacked-link.asar", link)))
+
+    def test_member_ranges_must_not_overlap(self):
+        blob = pack_asar({
+            "first.js": {"size": 2, "offset": "0"},
+            "second.js": {"size": 2, "offset": "1"},
+        }, b"abc")
+        self.fails("index", self.write("overlap.asar", blob), contains="overlap")
+
+    def test_missing_offset_is_not_an_implicit_unpacked_flag(self):
+        blob = pack_asar({"main.js": {"size": 3}})
+        self.fails("index", self.write("missing-offset.asar", blob), contains="malformed")
 
     def test_missing_file_is_refused(self):
         self.fails("index", self.dir / "missing.asar", contains="missing.asar")
