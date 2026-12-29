@@ -53,11 +53,20 @@ Two more gates follow. The verify lane must pass before review is
 dispatched, and the review lane must return approve before anything is
 committed. Merging is always a human decision.
 
+The gates earn their place. Across seven exercise runs, the review lane
+found three real defects, a cross-session targeting hole, and a dangling
+cross-reference in work that was fully green — tests passed, everything
+looked shippable. The verify lane caught its own naive checks twice.
+Neither gate has ever fired without cause; the temptation to skip them is
+the failure mode they exist for.
+
 ## Rules that hold the line
 
 The human says what to build and whether it lands; the agent runs
 everything between. Lanes write only inside the directory they were
-spawned in — the orchestrator carries files across worktrees. Paths use
-`~/` in prose and `$HOME` in scripts and machine-consumed YAML. Run
-artifacts (manifests, logs) stay uncommitted; a run id of the form
-`<task-name>-YYYY-MM-DD` ties a manifest and its log together.
+spawned in — the orchestrator carries files across worktrees, and a lane
+cannot hand work over through shared temp directories, because each
+sandboxed lane sees its own. Paths use `~/` in prose and `$HOME` in
+scripts and machine-consumed YAML. Run artifacts (manifests, logs) stay
+uncommitted; a run id of the form `<task-name>-YYYY-MM-DD` ties a
+manifest and its log together.
