@@ -11,7 +11,7 @@ A standard run has four lanes:
 
 1. **builder** — an agent pane (pi) that drafts the change.
 2. **verify** — a deterministic shell lane that checks the artifact:
-   the doc-name checker (`scripts/doc-name-check-cli.mjs`), length limits,
+   the doc-name checker (`recipes/mux-factory/scripts/doc-name-check-cli.mjs`), length limits,
    and marker greps (`TODO:`/`FIXME:`, not bare substrings — the word
    "TODOs" in prose is not a marker).
 3. **review** — a fresh agent session, never the builder, that reviews the
@@ -26,7 +26,7 @@ session's shape reads as its structure.
 
 ## The helper tool
 
-`tools/mux-factory` wraps the Rex CLI with the guards an agent driver
+`recipes/mux-factory/scripts/mux-factory` wraps the Rex CLI with the guards an agent driver
 needs. Run it from inside a Rex pane; it refuses otherwise:
 
 - `mux-factory check` — verifies this shell is a live Rex pane
