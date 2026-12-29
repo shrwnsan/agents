@@ -1,0 +1,63 @@
+# Guide 058 — The Mux Factory
+
+A software factory run treats a terminal multiplexer (Rex) as the factory
+floor: one orchestrator agent, a handful of panes called lanes, and gates
+between stages. This guide covers the layout, the helper tool, the run
+manifest, and the two rules that keep the output trustworthy.
+
+## Lanes and layout
+
+A standard run has four lanes:
+
+1. **builder** — an agent pane (pi) that drafts the change.
+2. **verify** — a deterministic shell lane that checks the artifact:
+   the doc-name checker (`scripts/doc-name-check-cli.mjs`), length limits,
+   and marker greps (`TODO:`/`FIXME:`, not bare substrings — the word
+   "TODOs" in prose is not a marker).
+3. **review** — a fresh agent session, never the builder, that reviews the
+   diff and returns approve or issues. Independence comes from fresh
+   context, not from a different model.
+4. **logs** — a passive `tail -f` of the run log.
+
+The orchestrator pane is the anchor: it stays leftmost, peer lanes
+(builder, review) spawn to its right, support lanes (verify, logs) spawn
+below it, and the left edge stays empty. Direction encodes role, so a
+session's shape reads as its structure.
+
+## The helper tool
+
+`tools/mux-factory` wraps the Rex CLI with the guards an agent driver
+needs. Run it from inside a Rex pane; it refuses otherwise:
+
+- `mux-factory check` — verifies this shell is a live Rex pane
+  (REX_BLOCK, TERM_PROGRAM, whoami cross-check).
+- `mux-factory lanes` — lists panes with labels and block ids.
+- `mux-factory state LANE` — program status of a lane.
+- `mux-factory tell LANE TEXT...` — guarded send; refuses while the lane
+  is working, `--force` overrides.
+- `mux-factory wait LANE [TIMEOUT]` — blocks until the lane stops
+  working; timeout exits 4.
+
+Every target is scoped to the invoking session, and ambiguous labels are
+rejected rather than guessed.
+
+## The run manifest
+
+Before spawning anything, the orchestrator emits `run-manifest.yaml`: the
+run id, the task, a risk class, the workspace (worktree and branch), each
+lane's harness and role, and the gates. The manifest is the run's
+contract — and the pre-spawn gate is a real pause: nothing spawns until a
+human has seen the manifest and approved or vetoed it.
+
+Two more gates follow. The verify lane must pass before review is
+dispatched, and the review lane must return approve before anything is
+committed. Merging is always a human decision.
+
+## Rules that hold the line
+
+The human says what to build and whether it lands; the agent runs
+everything between. Lanes write only inside the directory they were
+spawned in — the orchestrator carries files across worktrees. Paths use
+`~/` in prose and `$HOME` in scripts and machine-consumed YAML. Run
+artifacts (manifests, logs) stay uncommitted; a run id of the form
+`<task-name>-YYYY-MM-DD` ties a manifest and its log together.
