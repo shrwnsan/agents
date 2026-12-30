@@ -104,6 +104,14 @@ Gate by the session's permission:
   multiplexer): always ask, every mode.
 
 ## Mux factory runs
+Trigger: when the owner says "run a factory run for <task>" — or points
+the factory at a source of work, e.g. "factory run open items from
+prd-XXX" — this is a factory run. Single task: emit one manifest and
+follow the guide below. PRD or multi-item source: read the source,
+decompose into workstreams, elaborate one manifest per team (each with
+its own worktree/branch and gates), and elaborate only what the source
+states — new scope is the owner's call. The owner approves or vetoes every
+manifest before lanes spawn.
 For multi-agent factory runs (lanes, run manifests, gates), read the
 factory guide first: `recipes/mux-factory/README.md` in
 [shrwnsan/agents](https://github.com/shrwnsan/agents) — canonical raw URL:
