@@ -1,4 +1,4 @@
-# Guide 058 — The Mux Factory
+# The Mux Factory
 
 A software factory run treats a terminal multiplexer (Rex, herdr, tmux —
 the pattern is mux-agnostic; the bundled tool speaks Rex) as the factory
