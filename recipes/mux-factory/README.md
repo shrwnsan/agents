@@ -27,6 +27,18 @@ drives the gates. Beyond the minimum, add lanes as the task demands — a
 design lane for UI work, a second builder for independent pieces, a
 screenshot lane where visual output needs eyes.
 
+Builders can be multiple per team: independent pieces of work each get
+their own builder pane and, safest, their own worktree and branch — one
+builder per tree, so two builders never write the same files.
+
+When resources pinch, drop lanes in this order: logs first — a passive
+watch window that feeds nothing, so it is droppable — then extra builders.
+Verify and review are non-negotiable: they are the gates, and dropping
+them is how dark factories die. For different reasons — verify because it
+is cheap to keep (a green-or-red oracle), review because it is essential
+despite being expensive (judgment does not scale). The
+orchestrator is structural, since it is what enforces the gates at all.
+
 The orchestrator pane is the anchor: it stays leftmost, peer lanes
 (builder, review) spawn to its right, support lanes (verify, logs) spawn
 below it, and the left edge stays empty. Direction encodes role, so a
@@ -76,8 +88,14 @@ branch. Isolation is structural, not enforced by discipline: the tool
 rejects every target outside the invoking session, so one team's
 orchestrator physically cannot send into another team's panes, and one
 worktree per team means no two builders ever write the same tree. The
-gates stay per team; the human remains the only cross-team point, deciding
-which branches land.
+gates stay per team; the human remains the only cross-team decision
+point, deciding which branches land.
+
+Governance between teams is layered, not human-only: mechanical checks run
+first and automatically — merge conflicts, shared contracts, integration
+CI — and a human adjudicates only what they cannot: semantic conflicts of
+intent, landing order, trade-offs. An agent may judge against a rubric; it
+may not judge between intents.
 
 Scaling has two hard limits: the machine (panes, memory, CPU — a lane that
 is mostly idle is cheap, a working agent is not) and inference endpoints
