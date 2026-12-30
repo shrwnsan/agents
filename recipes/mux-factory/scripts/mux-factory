@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# mux-factory — lane control for multi-agent runs inside a Rex session.
+#
+# Wraps the rex CLI with the guards an agent factory needs:
+#   mux-factory check                    verify this shell really is in a Rex pane
+#   mux-factory lanes                    list the session's panes (label + block id)
+#   mux-factory state LANE               program_status of a lane (label or block id)
+#   mux-factory tell LANE TEXT...        guarded send: refuses while the lane is
+#                                        working; --force overrides
+#   mux-factory wait LANE [TIMEOUT]      block until the lane stops working
+#
+# LANE is a pane label (exact, e.g. "Pi (review)") or a block:… id. All
+# commands default to the session that holds the invoking pane; every target
+# must belong to that session. The working-guard in tell is check-then-act
+# over separate rex calls and cannot be atomic; tell warns after sending if
+# the lane started a turn in between.
+set -euo pipefail
+
+PROG=mux-factory
+
+die() { echo "$PROG: $*" >&2; exit 2; }
+
+usage() { grep '^#   mux-factory' "$0" | sed 's/^#   //'; exit "${1:-0}"; }
+
+# --- Rex gate ---------------------------------------------------------------
+
+# The whole tool is meaningless outside Rex: other multiplexers' panes also
+# run shells, and rex commands against them silently target nothing.
+require_rex() {
+  [[ -n "${REX_BLOCK:-}" ]] || die "REX_BLOCK is not set — this shell is not a Rex pane (herdr/tmux?). Run inside a Rex session."
+  [[ "${TERM_PROGRAM:-}" == "rex" ]] || die "TERM_PROGRAM is '${TERM_PROGRAM:-unset}', not 'rex'. Wrong multiplexer."
+  command -v rex >/dev/null || die "rex CLI not found on PATH."
+  who=$(rex whoami --json) || die "rex whoami failed — Rex server unreachable."
+  echo "$who" | jq -e --arg b "$REX_BLOCK" '.block_id == $b' >/dev/null \
+    || die "REX_BLOCK ($REX_BLOCK) does not match the live pane rex whoami reports. Stale pane id?"
+  MUX_FACTORY_SESSION=$(echo "$who" | jq -r .session_id)
+}
+
+# Window ids of the invoking session — the targeting scope. Actions may only
+# hit blocks inside these windows.
+session_windows() {
+  rex session inspect "$MUX_FACTORY_SESSION" --json | jq -r '.windows[].window_id'
+}
+
+# lane -> block_id, scoped to the invoking session. A label must match exactly
+# one pane of this session; a block:* id is accepted only if it lives here.
+resolve_lane() { # lane -> "block_id"
+  local lane=$1
+  local windows
+  windows=$(session_windows) || die "could not inspect session $MUX_FACTORY_SESSION — Rex unreachable?"
+  local blocks
+  blocks=$(rex block ls --json) || die "could not list panes — Rex unreachable?"
+  local in_session
+  in_session=$(jq -rn --argjson windows "$(echo "$windows" | jq -R . | jq -s .)" \
+    --argjson blocks "$blocks" \
+    '[ $blocks.blocks[] | select(.window_id as $w | $windows | index($w)) ]')
+  case "$lane" in
+    block:*)
+      jq -re --arg b "$lane" '[ .[] | select(.block_id == $b) ][0].block_id' \
+        <<<"$in_session" \
+        || die "block '$lane' is not a pane of this session — target lanes inside it, or use: $PROG lanes"
+      return ;;
+  esac
+  local matches
+  matches=$(jq -rc --arg l "$lane" '[ .[] | select(.label == $l) ] | length' <<<"$in_session")
+  [[ "$matches" != "0" ]] || die "no lane labelled '$lane' in this session — try: $PROG lanes"
+  [[ "$matches" == "1" ]] \
+    || die "'$lane' matches $matches panes in this session — pass the block: id (see: $PROG lanes)"
+  jq -re --arg l "$lane" '[ .[] | select(.label == $l) ][0].block_id' <<<"$in_session"
+}
+
+# --- commands ----------------------------------------------------------------
+
+cmd_check() {
+  require_rex
+  who=$(rex whoami --json)
+  echo "rex ok: session $(echo "$who" | jq -r .session_id) pane $(echo "$who" | jq -r .block_id) ($(echo "$who" | jq -r '.rex_version // "unknown"'))"
+}
+
+cmd_lanes() {
+  require_rex >/dev/null
+  local windows blocks
+  windows=$(session_windows) || die "could not inspect session $MUX_FACTORY_SESSION"
+  blocks=$(rex block ls --json) || die "could not list panes — Rex unreachable?"
+  jq -rn --argjson windows "$(echo "$windows" | jq -R . | jq -s .)" \
+    --argjson blocks "$blocks" \
+    '$blocks.blocks[]
+     | select(.window_id as $w | $windows | index($w))
+     | "\(.label)\t\(.block_id)"'
+}
+
+# program_status of a block, fail-closed: an empty records array means a bare
+# shell (idle); a failed rex call dies instead of masquerading as idle.
+lane_state() { # block_id -> state string on stdout
+  local out
+  out=$(rex block call -b "$1" program_status 2>/dev/null) \
+    || die "program_status call failed for $1 — Rex unreachable?"
+  jq -re 'if (.records // [])[0] then .records[0].state
+          else "idle"
+          end' <<<"$out" || die "unparseable program_status for $1"
+}
+
+cmd_state() {
+  [[ $# -eq 1 ]] || usage 2
+  require_rex >/dev/null
+  b=$(resolve_lane "$1")
+  out=$(rex block call -b "$b" program_status 2>/dev/null) \
+    || die "program_status call failed for $b — Rex unreachable?"
+  jq 'if (.records // [])[0] then .records[0] | {state, msg, app, updated_at}
+      else {state: "idle", msg: "no agent reporting (bare shell)", app: null, updated_at: null}
+      end' <<<"$out"
+}
+
+cmd_tell() {
+  local force=false
+  while [[ "${1:-}" == "--force" ]]; do force=true; shift; done
+  [[ $# -ge 2 ]] || usage 2
+  local lane=$1; shift
+  require_rex >/dev/null
+  local b state
+  b=$(resolve_lane "$lane")
+  state=$(lane_state "$b")
+  if [[ "$state" == "working" && "$force" != true ]]; then
+    die "lane '$lane' is working — message would interleave with its turn. Use: $PROG tell $lane --force ... or wait first."
+  fi
+  rex send -b "$b" -- "$*" >/dev/null
+  rex send-key -b "$b" enter >/dev/null
+  # The header-documented race window: say so loudly if the lane started a
+  # turn during the send, so the caller can re-read and resend if eaten.
+  if [[ "$(lane_state "$b" 2>/dev/null || echo unknown)" == "working" && "$state" != "working" ]]; then
+    echo "$PROG: warning — '$lane' started working during the send; verify the text landed in its prompt, not mid-turn" >&2
+  fi
+  echo "sent to '$lane' ($b)"
+}
+
+cmd_wait() {
+  [[ $# -ge 1 && $# -le 2 ]] || usage 2
+  local lane=$1 timeout=${2:-300}
+  [[ "$timeout" =~ ^[0-9]+$ ]] || die "TIMEOUT must be seconds (got '$timeout')"
+  require_rex >/dev/null
+  local b deadline state
+  b=$(resolve_lane "$lane")
+  deadline=$(( $(date +%s) + timeout ))
+  while :; do
+    state=$(lane_state "$b")
+    [[ "$state" != "working" ]] && { echo "'$lane' is $state"; return 0; }
+    (( $(date +%s) > deadline )) && { echo "$PROG: timeout: '$lane' still working after ${timeout}s" >&2; exit 4; }
+    sleep 3
+  done
+}
+
+cmd=${1:-}; [[ -n "$cmd" ]] || usage 2
+shift
+case "$cmd" in
+  check) cmd_check "$@" ;;
+  lanes) cmd_lanes "$@" ;;
+  state) cmd_state "$@" ;;
+  tell)  cmd_tell "$@" ;;
+  wait)  cmd_wait "$@" ;;
+  help|--help|-h) usage 0 ;;
+  *) die "unknown command '$cmd'" ;;
+esac

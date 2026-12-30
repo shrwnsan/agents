@@ -26,3 +26,7 @@ sync run reports it missing:
 2. Keep the local copy as an archived redirect, updating its status row above
    to "archived (upstream removed)".
 3. Point the README entry at `agent-voice` only.
+
+Locally authored recipes carry no pin: `mux-factory` is authored in this
+repo, not synced from upstream, so the manifest rules above do not apply to
+it.
