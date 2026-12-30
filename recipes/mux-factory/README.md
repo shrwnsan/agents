@@ -160,10 +160,26 @@ PTYs and buffers on the multiplexer server. Teams beyond any of these
 limits queue rather than run degraded: start fewer teams, not smaller
 gates.
 
+Lane harnesses follow lane roles. Builder and review lanes run the
+owner's standard agent config — skills, extensions — because they do
+judgment work and its quality tools earn their tokens; verify and logs
+stay vanilla, where any model or extension involvement is a bug. Pre-seed
+consent gates and learned files before spawning lanes: a fresh pane that
+stalls on a first-run dialog consumes its turn while reading as idle.
+The foreman tab carries the fullest setup — it is where human attention
+lives.
+
 ## Rules that hold the line
 
 The human says what to build and whether it lands; the agent runs
-everything between. Lanes write only inside the directory they were
+everything between. Team done means the PR is open for review — the lanes
+have served their purpose and get closed; merge is a human decision that
+needs no panes. If review comes back with changes requested, spin up a
+fresh team from the PR feedback rather than resuming closed lanes: fresh
+context reads reviewer comments as ground truth instead of defending the
+original reasoning. Never keep lanes across a review-waiting period; idle
+panes drift from their labels and their state stops meaning anything.
+Lanes write only inside the directory they were
 spawned in — the orchestrator carries files across worktrees, and a lane
 cannot hand work over through shared temp directories, because each
 sandboxed lane sees its own. Paths use `~/` in prose and `$HOME` in
