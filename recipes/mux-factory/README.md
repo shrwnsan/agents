@@ -21,7 +21,10 @@ run keeps a minimum set:
    prose is not a marker).
 3. **review** — a fresh agent session, never the builder, that reviews the
    diff and returns approve or issues. Independence comes from fresh
-   context, not from a different model.
+   context, not from a different model. The author never reviews their own
+   diff: authors anchor on intent ("does it do what I meant?"), reviewers
+   on the artifact ("what does it actually say?") — and the parts the
+   author is least sure about are exactly the parts worth reviewing.
 4. **logs** — a passive `tail -f` of the run log.
 
 and one orchestrator agent that emits the manifest, spawns the lanes, and
@@ -167,3 +170,10 @@ sandboxed lane sees its own. Paths use `~/` in prose and `$HOME` in
 scripts and machine-consumed YAML. Run artifacts (manifests, logs) stay
 uncommitted; a run id of the form `<task-name>-YYYY-MM-DD` ties a
 manifest and its log together.
+
+Gate hygiene: before the first send to a freshly spawned lane, capture its
+screen and confirm the expected program is actually running. Fresh panes
+stall on first-run consent dialogs that consume the turn while the lane
+reads as idle, and a re-purposed pane can masquerade as the lane you
+meant — sending before verifying means your gated instructions land in
+whoever occupies the pane.
