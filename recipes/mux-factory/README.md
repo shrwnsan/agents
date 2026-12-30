@@ -1,15 +1,18 @@
 # Guide 058 — The Mux Factory
 
-A software factory run treats a terminal multiplexer (Rex) as the factory
-floor: one orchestrator agent, a handful of panes called lanes, and gates
-between stages. This guide covers the layout, the helper tool, the run
-manifest, and the rules that keep the output trustworthy.
+A software factory run treats a terminal multiplexer (Rex, herdr, tmux —
+the pattern is mux-agnostic; the bundled tool speaks Rex) as the factory
+floor: one orchestrator agent, panes called lanes formed to fit the task,
+and gates between stages. This guide covers the layout, the helper tool,
+the run manifest, and the rules that keep the output trustworthy.
 
 ## Lanes and layout
 
-A standard run has four lanes:
+Lanes are not one shape. They form depending on the task at hand — a
+docs-only run needs fewer and different lanes than a code change. Every
+run keeps a minimum set:
 
-1. **builder** — an agent pane (pi) that drafts the change.
+1. **builder** — an agent pane that drafts the change.
 2. **verify** — a deterministic shell lane that checks the artifact: the
    doc-name checker (`scripts/doc-name-check-cli.mjs`), length limits, and
    marker greps (`TODO:`/`FIXME:` at line start — the word "TODOs" in
@@ -18,6 +21,11 @@ A standard run has four lanes:
    diff and returns approve or issues. Independence comes from fresh
    context, not from a different model.
 4. **logs** — a passive `tail -f` of the run log.
+
+and one orchestrator agent that emits the manifest, spawns the lanes, and
+drives the gates. Beyond the minimum, add lanes as the task demands — a
+design lane for UI work, a second builder for independent pieces, a
+screenshot lane where visual output needs eyes.
 
 The orchestrator pane is the anchor: it stays leftmost, peer lanes
 (builder, review) spawn to its right, support lanes (verify, logs) spawn
