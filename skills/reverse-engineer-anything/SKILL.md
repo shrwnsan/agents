@@ -15,7 +15,7 @@ Answer "how does this actually work, and what proves it" for a target you cannot
 This skill encodes the same passes we already run ad hoc: company DD pages, agent-harness privacy audits, capture-to-vault flows, and console recon. It fixes the order and the exit criteria so the pass is repeatable and its coverage is checkable.
 
 Relationship to other skills:
-- `auditing-agent-harnesses` covers one target class in depth (privacy concern classes C1-C9 on agent desktop apps). Use it when the target is an agent harness; its verdict feeds this skill's teardown doc.
+- `desktop-app-privacy-audit` covers one target class in depth (privacy concern classes C1-C9 on desktop apps, harness or not). Use it for app-level privacy verdicts; its verdict feeds this skill's teardown doc.
 - `security-audit` hunts vulnerabilities in source you can read. This skill works without source.
 - `live-system-forensics` audits a machine. This skill audits a product or mechanism.
 
@@ -86,6 +86,6 @@ Deliver the doc as a file, not a chat dump. Long doc plus a one-line summary bea
 ## Boundaries
 
 - No source-level vulnerability hunting → `security-audit`.
-- Agent-harness privacy verdicts → `auditing-agent-harnesses` (its verdict is an input here).
+- Desktop-app privacy verdicts → `desktop-app-privacy-audit` (its verdict is an input here).
 - Machine-level malware and persistence → `live-system-forensics`.
 - Do not bypass authentication, DRM, or access controls. If the mechanism sits behind one, stop at the boundary and say so in the doc.

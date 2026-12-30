@@ -1,4 +1,4 @@
-# Context-triage corpus and baseline for `auditing-agent-harnesses`
+# Context-triage corpus and baseline for `desktop-app-privacy-audit`
 
 A labeled corpus and harness that measure whether TypeSafe's System One
 API (jev-latest) can work as an **advisory** triage layer for

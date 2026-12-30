@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate an app coverage ledger for auditing-agent-harnesses (Phase 4 artifact).
+"""Validate an app coverage ledger for desktop-app-privacy-audit (Phase 4 artifact).
 
 One JSON object per line, one line per audit round:
 
