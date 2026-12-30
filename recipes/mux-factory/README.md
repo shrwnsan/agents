@@ -103,12 +103,22 @@ the failure mode they exist for.
 
 Teams run in parallel: each is its own mux session with its own
 orchestrator, builder, reviewer, verify, and logs — its own worktree and
-branch. Isolation is structural, not enforced by discipline: the tool
-rejects every target outside the invoking session, so one team's
-orchestrator physically cannot send into another team's panes, and one
-worktree per team means no two builders ever write the same tree. The
-gates stay per team; the human remains the only cross-team decision
-point, deciding which branches land.
+branch. Isolation is accident-resistant and tool-verified, not absolute:
+there is no CLI path that moves a pane across sessions, session membership
+held stable across a week and a two-team run, and the tool rejects every
+target outside the invoking session — so one team's orchestrator cannot
+send into another team's panes, and one worktree per team means no two
+builders ever write the same tree. A deliberate cross-session send (raw
+`rex send -s`) is a coordinator move, not a lane capability. The gates
+stay per team; the human remains the only cross-team decision point,
+deciding which branches land.
+
+Tabs (windows) are presentation only. Window membership is CLI-mutable
+(`rex block move` re-homes a pane across windows in one command), so a
+tab carries no isolation guarantee — moving a tab breaks the visual
+convention, never the boundary. Teams may organize tabs inside their
+session however they like; the boundary is the session, verified by the
+tool.
 
 Governance between teams is layered, not human-only: mechanical checks run
 first and automatically — merge conflicts, shared contracts, integration
@@ -134,8 +144,11 @@ flowchart TB
 Scaling has two hard limits: the machine (panes, memory, CPU — a lane that
 is mostly idle is cheap, a working agent is not) and inference endpoints
 (provider connections and rate limits, one endpoint shared by several
-working lanes throttles all of them). Teams beyond those limits queue
-rather than run degraded: start fewer teams, not smaller gates.
+working lanes throttles all of them). Session count is comfortable at
+two or three and unmeasured beyond — each session is another set of
+PTYs and buffers on the multiplexer server. Teams beyond any of these
+limits queue rather than run degraded: start fewer teams, not smaller
+gates.
 
 ## Rules that hold the line
 
