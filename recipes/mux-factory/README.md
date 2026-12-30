@@ -68,6 +68,23 @@ looked shippable. The verify lane caught its own naive checks twice.
 Neither gate has ever fired without cause; the temptation to skip them is
 the failure mode they exist for.
 
+## Parallel teams
+
+Teams run in parallel: each is its own Rex session with its own
+orchestrator, builder, reviewer, verify, and logs — its own worktree and
+branch. Isolation is structural, not enforced by discipline: the tool
+rejects every target outside the invoking session, so one team's
+orchestrator physically cannot send into another team's panes, and one
+worktree per team means no two builders ever write the same tree. The
+gates stay per team; the human remains the only cross-team point, deciding
+which branches land.
+
+Scaling has two hard limits: the machine (panes, memory, CPU — a lane that
+is mostly idle is cheap, a working agent is not) and inference endpoints
+(provider connections and rate limits, one endpoint shared by several
+working lanes throttles all of them). Teams beyond those limits queue
+rather than run degraded: start fewer teams, not smaller gates.
+
 ## Rules that hold the line
 
 The human says what to build and whether it lands; the agent runs
