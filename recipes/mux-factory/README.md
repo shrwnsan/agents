@@ -3,17 +3,17 @@
 A software factory run treats a terminal multiplexer (Rex) as the factory
 floor: one orchestrator agent, a handful of panes called lanes, and gates
 between stages. This guide covers the layout, the helper tool, the run
-manifest, and the two rules that keep the output trustworthy.
+manifest, and the rules that keep the output trustworthy.
 
 ## Lanes and layout
 
 A standard run has four lanes:
 
 1. **builder** — an agent pane (pi) that drafts the change.
-2. **verify** — a deterministic shell lane that checks the artifact:
-   the doc-name checker (`recipes/mux-factory/scripts/doc-name-check-cli.mjs`), length limits,
-   and marker greps (`TODO:`/`FIXME:`, not bare substrings — the word
-   "TODOs" in prose is not a marker).
+2. **verify** — a deterministic shell lane that checks the artifact: the
+   doc-name checker (`scripts/doc-name-check-cli.mjs`), length limits, and
+   marker greps (`TODO:`/`FIXME:` at line start — the word "TODOs" in
+   prose is not a marker).
 3. **review** — a fresh agent session, never the builder, that reviews the
    diff and returns approve or issues. Independence comes from fresh
    context, not from a different model.
