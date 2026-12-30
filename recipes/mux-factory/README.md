@@ -65,6 +65,13 @@ flowchart LR
 
 Arrows are the orchestrator's guarded sends (`mux-factory tell`).
 
+Setup, anywhere: the pattern is mux-agnostic but the bundled tool speaks
+the Rex CLI. Fetch this recipe from
+[shrwnsan/agents](https://github.com/shrwnsan/agents/tree/main/recipes/mux-factory),
+then either symlink `scripts/mux-factory` into `~/.local/bin/` or invoke it
+by path. Run `mux-factory check` inside a Rex pane before anything else —
+it refuses outside one.
+
 ## The helper tool
 
 `recipes/mux-factory/scripts/mux-factory` wraps the Rex CLI with the guards an agent driver

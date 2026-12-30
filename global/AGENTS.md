@@ -102,3 +102,13 @@ Gate by the session's permission:
   it; an explicit instruction covers exactly the resources it names.
 - Disruptive (kill server/session/pane with a working agent, update the
   multiplexer): always ask, every mode.
+
+## Mux factory runs
+For multi-agent factory runs (lanes, run manifests, gates), read the
+factory guide first: `recipes/mux-factory/README.md` in
+[shrwnsan/agents](https://github.com/shrwnsan/agents) — canonical raw URL:
+https://raw.githubusercontent.com/shrwnsan/agents/main/recipes/mux-factory/README.md
+(local clone fast path, when present: `~/code/agents/recipes/mux-factory/README.md`).
+Then drive lanes with `mux-factory tell` / `mux-factory wait`. Pause for
+the owner's manifest veto before spawning any lanes. Never push or merge
+without the owner's decision.
