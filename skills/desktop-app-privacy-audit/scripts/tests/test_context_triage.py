@@ -24,7 +24,7 @@ from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "context-triage.py"
 SKILL_DIR = SCRIPT.parent.parent
-ROOT_TAIL = os.path.join("agent-skills", "auditing-agent-harnesses")
+ROOT_TAIL = os.path.join("agent-skills", "desktop-app-privacy-audit")
 
 ROUTES = {}
 ROUTES_LOCK = threading.Lock()

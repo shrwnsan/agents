@@ -21,3 +21,14 @@ Authored natively for this repo.
   when a full round is due. Verified: all 103 offline tests pass,
   including 20 new regressions; the Python type check and the structure,
   frontmatter, and version checks pass.
+
+- 2026-12-30, version 1.8.0: renamed from `auditing-agent-harnesses` to
+  `desktop-app-privacy-audit`. The 9-class coverage contract had already
+  proven scope beyond agent harnesses: an Electron terminal browser was
+  audited 2026-12-30 with all classes cleared and no harness-specific
+  assumptions (receipt in that install's `apps/terminal-browser/`).
+  Decision and registry-search evidence: issue #225. Data home moves to
+  `~/.local/share/agent-skills/desktop-app-privacy-audit/` (machine-side,
+  with a symlink shim at the old path); the scripts' only hard-coded
+  default and the SKILL.md root spec were updated to match. Description
+  generalized to desktop apps regardless of harness identity.

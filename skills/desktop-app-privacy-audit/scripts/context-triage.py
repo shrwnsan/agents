@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Context-triage harness for auditing-agent-harnesses (TypeSafe System One API; measured on jev-latest).
+"""Context-triage harness for desktop-app-privacy-audit (TypeSafe System One API; measured on jev-latest).
 
 Modes:
   baseline   Score assets/corpus.jsonl against its labels. Receipts
@@ -34,9 +34,9 @@ The 0.75 threshold is model-specific (measured on jev-latest only) — re-run
 
 Output: without --out, a receipt gets a timestamped name and goes to the
 skill's data home, <root>, which is $XDG_DATA_HOME/agent-skills/
-auditing-agent-harnesses (~/.local/share/agent-skills/
-auditing-agent-harnesses when XDG_DATA_HOME is unset) or
-%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses on native Windows.
+desktop-app-privacy-audit (~/.local/share/agent-skills/
+desktop-app-privacy-audit when XDG_DATA_HOME is unset) or
+%LOCALAPPDATA%\agent-skills\desktop-app-privacy-audit on native Windows.
 baseline writes <root>/baseline/ and contexts writes <root>/triage/.
 TRIAGE_OUT_DIR moves a default receipt to another directory, and --out
 names the file; neither creates a directory. The harness never
@@ -210,7 +210,7 @@ def data_home() -> str:
         # has no passwd entry (a container run as an arbitrary user). A relative
         # root would put receipts under the working directory.
         sys.exit(f"cannot locate the data home; set {var} to an absolute path")
-    return os.path.join(base, "agent-skills", "auditing-agent-harnesses")
+    return os.path.join(base, "agent-skills", "desktop-app-privacy-audit")
 
 
 # Where a receipt with no --out goes under <root>, by receipt kind.

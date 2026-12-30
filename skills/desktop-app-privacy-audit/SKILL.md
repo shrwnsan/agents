@@ -1,17 +1,17 @@
 ---
-name: auditing-agent-harnesses
+name: desktop-app-privacy-audit
 license: Apache-2.0
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
 compatibility: "Optional context-triage accelerator needs Python 3.10+, network access to api.typesafe.ai, and TYPESAFE_API_KEY set. TYPESAFE_MODEL overrides the scored model alias (default jev-latest)."
-description: Use when a new agent harness or AI-coding desktop app is installed on macOS, an already-audited harness ships a version update, an OS privacy/network permission prompt appears for an already-audited app, a public claim about such an app needs verification, or a periodic harness privacy sweep is due. Applies to Electron/asar, Tauri, and thin-shell-plus-sidecar apps (ZCode, Conductor, Antigravity, Windsurf-class IDEs).
+description: Use when a desktop app on macOS needs a privacy or capability audit: a new AI-coding harness or desktop app is installed, an already-audited app ships a version update, an OS privacy/network permission prompt appears for an already-audited app, a public claim about an app needs verification, or a periodic sweep is due. Applies to Electron/asar, Tauri, and thin-shell-plus-sidecar apps, whether or not they are agent harnesses (ZCode, Conductor, Antigravity, terminal-browser class).
 ---
 
-# Auditing Agent Harnesses
+# Desktop App Privacy Audit
 
 ## Overview
 
-Produce privacy/capability verdicts on agent-harness desktop apps that are **defensible in public**: every concern class explicitly cleared with evidence, coverage stated, confidence calibrated. This is a **coverage-contract skill** — it does not teach audit technique (byte sweeps, asar parsing, endpoint attribution are assumed competent). What it enforces is that uncommon concern classes are *never silently skipped*. Background, audit history, and accelerator results: `README.md`.
+Produce privacy/capability verdicts on desktop apps that are **defensible in public**: every concern class explicitly cleared with evidence, coverage stated, confidence calibrated. This is a **coverage-contract skill** — it does not teach audit technique (byte sweeps, asar parsing, endpoint attribution are assumed competent). What it enforces is that uncommon concern classes are *never silently skipped*. Background, audit history, and accelerator results: `README.md`.
 
 ## Phase Flow
 
@@ -37,7 +37,7 @@ Produce privacy/capability verdicts on agent-harness desktop apps that are **def
 
 **Phase 3 — Runtime corroboration.** Logs (sizes/mtimes for coverage), live sockets (`lsof +c0 -i -P -n`), data dirs, outbox/queue tables empty-or-not. OS privacy prompts (Local Network, screen recording) can fire from compiled framework layers such as Chromium/Electron instead of app code: attribute by elimination across app JS, sidecars, and helper binaries before alarming. Zero genuine discovery needles in script layers with a live prompt usually means framework behavior. Worked example: the ZCode Local Network prompt of 2026-10-27 is still unattributed, because only the asar has been swept for discovery needles.
 
-**Phase 4 — Verdict + persistence.** Verdict + coverage statement (`9/9 classes cleared`) + confidence + falsifiers ("what would make this wrong"). Persist under one root, `<root>`: `~/.local/share/agent-skills/auditing-agent-harnesses/` (`$XDG_DATA_HOME/agent-skills/auditing-agent-harnesses` when `XDG_DATA_HOME` is set, `%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses` on native Windows, the POSIX path inside the distro on WSL). Per app, under `apps/<app>/` (`<app>` is the lowercase short name of the app, the same value as `app` in the ledger line, for example `zcode`): the JSONL receipt `evidence/<app>-v<version>-<date>.jsonl` (evidence is data, not cache: cache directories get swept, and this evidence is not re-derivable, so a receipt under `/tmp` or a temporary home directory must note its own volatility); the context-triage receipt `evidence/<app>-v<version>-triage-<date>.jsonl` when the accelerator ran (pass that path as `--out`, after creating `evidence/`; without it the harness stages the receipt in `<root>/triage/`); the app's guide `guide.md` (app-general facts plus the regression recipe); a harness-neutral threads file `threads.jsonl` (current-state semantics: update threads in place, one JSON object per thread with `schema_version` (currently `1`), `thread_id`, `status` of open|attributed|wontfix, and `next_action`); and an optional per-round narrative `notes/<date>-v<version>.md`.
+**Phase 4 — Verdict + persistence.** Verdict + coverage statement (`9/9 classes cleared`) + confidence + falsifiers ("what would make this wrong"). Persist under one root, `<root>`: `~/.local/share/agent-skills/desktop-app-privacy-audit/` (`$XDG_DATA_HOME/agent-skills/desktop-app-privacy-audit` when `XDG_DATA_HOME` is set, `%LOCALAPPDATA%\agent-skills\desktop-app-privacy-audit` on native Windows, the POSIX path inside the distro on WSL). Per app, under `apps/<app>/` (`<app>` is the lowercase short name of the app, the same value as `app` in the ledger line, for example `zcode`): the JSONL receipt `evidence/<app>-v<version>-<date>.jsonl` (evidence is data, not cache: cache directories get swept, and this evidence is not re-derivable, so a receipt under `/tmp` or a temporary home directory must note its own volatility); the context-triage receipt `evidence/<app>-v<version>-triage-<date>.jsonl` when the accelerator ran (pass that path as `--out`, after creating `evidence/`; without it the harness stages the receipt in `<root>/triage/`); the app's guide `guide.md` (app-general facts plus the regression recipe); a harness-neutral threads file `threads.jsonl` (current-state semantics: update threads in place, one JSON object per thread with `schema_version` (currently `1`), `thread_id`, `status` of open|attributed|wontfix, and `next_action`); and an optional per-round narrative `notes/<date>-v<version>.md`.
 
 Rules for `<root>`:
 

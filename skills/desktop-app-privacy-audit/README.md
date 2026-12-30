@@ -1,4 +1,4 @@
-# auditing-agent-harnesses
+# desktop-app-privacy-audit
 
 Privacy/capability audits for agent-harness desktop apps (Electron/asar,
 Tauri, thin-shell-plus-sidecar) on macOS, producing verdicts that are
@@ -31,11 +31,11 @@ require a dual-run reproducer following the mechanical contract in
 ## Data home (since 1.6.0)
 
 The skill writes everything under one root and nowhere else:
-`~/.local/share/agent-skills/auditing-agent-harnesses/`, or
-`$XDG_DATA_HOME/agent-skills/auditing-agent-harnesses/` when
+`~/.local/share/agent-skills/desktop-app-privacy-audit/`, or
+`$XDG_DATA_HOME/agent-skills/desktop-app-privacy-audit/` when
 `XDG_DATA_HOME` is set to an absolute path (a relative value is invalid
 under the XDG specification, and the scripts ignore it). On native Windows
-the root is `%LOCALAPPDATA%\agent-skills\auditing-agent-harnesses`. WSL
+the root is `%LOCALAPPDATA%\agent-skills\desktop-app-privacy-audit`. WSL
 uses the POSIX path inside the distro. `<app>` is the lowercase short
 name of the app, the value of `app` in the ledger line. The layout is
 app-first, so `ls apps/` lists the audited apps. There is no index file

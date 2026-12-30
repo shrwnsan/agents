@@ -14,7 +14,7 @@ Question shape: "what does this company's product actually do, and is the pitch 
 
 Question shape: "what does this app do that it does not say?"
 
-- **Surface:** follow `auditing-agent-harnesses` Phases 0-3 for the privacy pass. This skill adds the mechanism layer: how a headline feature actually executes (local model call, remote API, sidecar process, MCP relay).
+- **Surface:** follow `desktop-app-privacy-audit` Phases 0-3 for the privacy pass. This skill adds the mechanism layer: how a headline feature actually executes (local model call, remote API, sidecar process, MCP relay).
 - **Deciding artifacts:** the sidecar or main-process bundle; IPC channel names; the update channel manifest (C4); outbound socket captures during a representative feature run.
 - **Split of work:** the harness skill issues the privacy verdict; this skill writes the mechanism section and the teardown doc. Run both in one capture session so the baseline is shared.
 
