@@ -3,7 +3,7 @@
 Research notes on how teams in the mux factory pattern are born, finish, and hand work over. The guide covers lanes and gates in detail but says little about what a team's end looks like.
 
 Date: 2026-04-13
-Sources: recipes/mux-factory (Guide 058), docs/ref-003-agent-pr-review-framework.md
+Sources: recipes/mux-factory, docs/ref-003-agent-pr-review-framework.md
 
 ## Finding: the PR is the team's terminal state
 
