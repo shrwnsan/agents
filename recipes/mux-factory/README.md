@@ -44,6 +44,25 @@ The orchestrator pane is the anchor: it stays leftmost, peer lanes
 below it, and the left edge stays empty. Direction encodes role, so a
 session's shape reads as its structure.
 
+```mermaid
+flowchart LR
+    HUMAN(["human — manifest veto, merge decision"]) --> FOREMAN
+    subgraph team ["one team (one mux session)"]
+        direction LR
+        FOREMAN["orchestrator (anchor, leftmost)"]
+        BUILDER["builder (peer, right)"]
+        REVIEW["review (peer, right)"]
+        VERIFY["verify (support, below)"]
+        LOGS["logs (support, below)"]
+        FOREMAN --> BUILDER
+        FOREMAN --> REVIEW
+        FOREMAN --> VERIFY
+        FOREMAN --> LOGS
+    end
+```
+
+Arrows are the orchestrator's guarded sends (`mux-factory tell`).
+
 ## The helper tool
 
 `recipes/mux-factory/scripts/mux-factory` wraps the Rex CLI with the guards an agent driver
@@ -96,6 +115,21 @@ first and automatically — merge conflicts, shared contracts, integration
 CI — and a human adjudicates only what they cannot: semantic conflicts of
 intent, landing order, trade-offs. An agent may judge against a rubric; it
 may not judge between intents.
+
+```mermaid
+flowchart TB
+    HUMAN(["human — cross-team decisions only"])
+    subgraph T1 ["team 1 (own mux session + worktree)"]
+        O1["orchestrator"] --- L1["builder · verify · review · logs"]
+    end
+    subgraph T2 ["team 2 (own mux session + worktree)"]
+        O2["orchestrator"] --- L2["builder · verify · review · logs"]
+    end
+    T1 -- branches --> MERGE{{"mechanical checks:<br/>merge conflicts · contracts · CI"}}
+    T2 -- branches --> MERGE
+    MERGE -- pass --> HUMAN
+    MERGE -- "intent conflict" --> HUMAN
+```
 
 Scaling has two hard limits: the machine (panes, memory, CPU — a lane that
 is mostly idle is cheap, a working agent is not) and inference endpoints
