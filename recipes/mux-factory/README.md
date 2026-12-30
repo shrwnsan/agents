@@ -187,6 +187,16 @@ scripts and machine-consumed YAML. Run artifacts (manifests, logs) stay
 uncommitted; a run id of the form `<task-name>-YYYY-MM-DD` ties a
 manifest and its log together.
 
+Wrap-up never closes the foreman/orchestrator pane — it hosts the running
+orchestrator; end the session by ending the conversation, and leave pane
+lifecycle to the owner.
+
+Name every pane and window explicitly at spawn time (`--label`): tab
+titles are a contested resource — the focused pane's program and the
+shell's cwd rewrite them dynamically, and only explicit labels are
+stable. A tab named after a worktree directory is a mislabel, not a
+session.
+
 Gate hygiene: before the first send to a freshly spawned lane, capture its
 screen and confirm the expected program is actually running. Fresh panes
 stall on first-run consent dialogs that consume the turn while the lane
