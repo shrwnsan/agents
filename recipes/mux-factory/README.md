@@ -3,8 +3,10 @@
 A software factory run treats a terminal multiplexer (Rex, herdr, tmux —
 the pattern is mux-agnostic; the bundled tool speaks Rex) as the factory
 floor: one orchestrator agent, panes called lanes formed to fit the task,
-and gates between stages. This guide covers the layout, the helper tool,
-the run manifest, and the rules that keep the output trustworthy.
+and gates between stages. The multiplexer maps as: session = project
+scope, tab (window) = team, pane = lane. This guide covers the layout,
+the helper tool, the run manifest, and the rules that keep the output
+trustworthy.
 
 ## Lanes and layout
 
@@ -47,7 +49,7 @@ session's shape reads as its structure.
 ```mermaid
 flowchart LR
     HUMAN(["human — manifest veto, merge decision"]) --> FOREMAN
-    subgraph team ["one team (one mux session)"]
+    subgraph team ["one team (one tab)"]
         direction LR
         FOREMAN["orchestrator (anchor, leftmost)"]
         BUILDER["builder (peer, right)"]
@@ -101,24 +103,20 @@ the failure mode they exist for.
 
 ## Parallel teams
 
-Teams run in parallel: each is its own mux session with its own
-orchestrator, builder, reviewer, verify, and logs — its own worktree and
-branch. Isolation is accident-resistant and tool-verified, not absolute:
-there is no CLI path that moves a pane across sessions, session membership
-held stable across a week and a two-team run, and the tool rejects every
-target outside the invoking session — so one team's orchestrator cannot
-send into another team's panes, and one worktree per team means no two
-builders ever write the same tree. A deliberate cross-session send (raw
-`rex send -s`) is a coordinator move, not a lane capability. The gates
-stay per team; the human remains the only cross-team decision point,
-deciding which branches land.
-
-Tabs (windows) are presentation only. Window membership is CLI-mutable
-(`rex block move` re-homes a pane across windows in one command), so a
-tab carries no isolation guarantee — moving a tab breaks the visual
-convention, never the boundary. Teams may organize tabs inside their
-session however they like; the boundary is the session, verified by the
-tool.
+Teams on the same project share the session, one tab per team; a team on
+a different project — or one that must not share a floor — gets its own
+session. One worktree and branch per team is the structural guarantee:
+no two builders ever write the same tree. The gates stay per team —
+each team's verify, review, and merge decisions are its own.
+Send-isolation between teams
+of one session is organizational — team-prefixed labels and the
+coordinator — because windows are CLI-mutable (`rex block move` re-homes
+a pane in one command; a tab carries no isolation guarantee; moving a
+tab breaks the visual convention, never the boundary). Across sessions
+the tool rejects every target outside the invoking session, and a
+deliberate cross-session send (raw `rex send -s`) is a coordinator move,
+not a lane capability. The human remains the only cross-team decision
+point, deciding which branches land.
 
 Governance between teams is layered, not human-only: mechanical checks run
 first and automatically — merge conflicts, shared contracts, integration
@@ -129,11 +127,13 @@ may not judge between intents.
 ```mermaid
 flowchart TB
     HUMAN(["human — cross-team decisions only"])
-    subgraph T1 ["team 1 (own mux session + worktree)"]
-        O1["orchestrator"] --- L1["builder · verify · review · logs"]
-    end
-    subgraph T2 ["team 2 (own mux session + worktree)"]
-        O2["orchestrator"] --- L2["builder · verify · review · logs"]
+    subgraph S1 ["project session"]
+        subgraph T1 ["team 1 (tab + worktree)"]
+            O1["orchestrator"] --- L1["builder · verify · review · logs"]
+        end
+        subgraph T2 ["team 2 (tab + worktree)"]
+            O2["orchestrator"] --- L2["builder · verify · review · logs"]
+        end
     end
     T1 -- branches --> MERGE{{"mechanical checks:<br/>merge conflicts · contracts · CI"}}
     T2 -- branches --> MERGE
