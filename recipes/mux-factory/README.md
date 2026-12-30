@@ -70,7 +70,7 @@ the failure mode they exist for.
 
 ## Parallel teams
 
-Teams run in parallel: each is its own Rex session with its own
+Teams run in parallel: each is its own mux session with its own
 orchestrator, builder, reviewer, verify, and logs — its own worktree and
 branch. Isolation is structural, not enforced by discipline: the tool
 rejects every target outside the invoking session, so one team's
